@@ -1,5 +1,19 @@
 # Set up Niko
 
+## Guide contents
+
+- [Requirements and Python setup](#requirements-and-python-setup)
+- [One-time local model setup](#one-time-setup)
+- [Browser chat](#chat-with-niko-in-the-browser)
+- [Avatar motion and expressions](#move-and-change-her-expression)
+- [Code workspace](#code-help-and-files)
+- [Desktop companion](#put-niko-on-the-desktop)
+- [Add VRMA animations](#add-full-body-animations)
+- [Watch an app window](#let-niko-react-to-an-app)
+- [Memory](#memory)
+- [Extra features and commands](#new-chat-and-companion-controls)
+- [Optional hosted chat](#optional-hosted-chat)
+
 Niko can run chat locally with `llama.cpp` and the Qwen3 1.7B model on the CPU. Groq is an optional hosted chat service. Fish Audio speech is optional and uses an internet connection; when configured, Fish receives Niko's reply text to generate audio. If Fish is unavailable, Niko falls back to the browser's built-in English voice. Speech recognition uses Faster-Whisper locally. API providers have separate privacy, availability, and pricing terms.
 
 Until the model download is done, `Start Niko.bat` automatically opens a small scripted showcase with the avatar and Fish Audio's anime voice. If Fish is unavailable, it switches to the browser's local English voice. The full AI chat starts automatically once the model is installed.
