@@ -1,0 +1,17 @@
+[project]
+name = "niko-project"
+version = "1.0.0"
+description = "Windows-first virtual companion with local CPU chat, a VRM avatar, browser chat, and an optional desktop overlay."
+requires-python = ">=3.11"
+dependencies = [
+    "av<19",  # av 19 (Sep 2026) breaks faster-whisper 1.2.1 audio loading
+    "faster-whisper",
+    "numpy",
+    "openai",
+    "python-dotenv",
+    "pyttsx3>=2.99",
+    "pyyaml",
+    "requests",
+    "sounddevice",
+    "soundfile",
+]

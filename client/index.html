@@ -1,0 +1,1753 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Niko</title>
+  <link rel="icon" href="data:,">
+  <script>
+    const directFilePage = location.protocol === 'file:';
+    if (directFilePage) {
+      document.documentElement.classList.add('file-mode');
+      const fileNotice = document.createElement('div');
+      fileNotice.id = 'direct-file-notice';
+      fileNotice.innerHTML = '<section><strong>Niko needs her local server to run.</strong><p>Don’t open client/index.html directly. Double-click <b>Start Niko.bat</b> in the project folder. If Niko is already running, open the local page below.</p><a href="http://127.0.0.1:8080/">Open Niko at 127.0.0.1:8080</a></section>';
+      const attachFileNotice = () => {
+        if (!document.body) return false;
+        document.body.append(fileNotice);
+        return true;
+      };
+      if (!attachFileNotice()) {
+        const observer = new MutationObserver(() => {
+          if (attachFileNotice()) observer.disconnect();
+        });
+        observer.observe(document.documentElement, { childList: true });
+      }
+    }
+    if (new URLSearchParams(location.search).get('desktop') === '1') {
+      document.documentElement.classList.add('desktop-mode');
+    }
+    if (new URLSearchParams(location.search).get('embed') === '1') {
+      document.documentElement.classList.add('embed-mode');
+    }
+    function showDesktopError(message) {
+      if (!document.documentElement.classList.contains('desktop-mode')) return;
+      const notice = document.getElementById('desktop-error');
+      if (!notice) return;
+      notice.textContent = `Niko could not load: ${String(message).slice(0, 180)}`;
+      notice.hidden = false;
+    }
+    addEventListener('error', (event) => showDesktopError(event.message || 'avatar renderer error'));
+    addEventListener('unhandledrejection', (event) => showDesktopError(event.reason || 'avatar renderer error'));
+  </script>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+    html.file-mode, html.file-mode body { background: #17121b; }
+    #direct-file-notice { display: none; }
+    html.file-mode #direct-file-notice {
+      position: fixed; z-index: 9999; inset: 0; box-sizing: border-box; padding: 32px;
+      display: grid; place-items: center; color: #241827; text-align: center; background: #17121b;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    html.file-mode #direct-file-notice section { max-width: 560px; padding: 26px; border-radius: 18px; background: #fff; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+    html.file-mode #direct-file-notice p { line-height: 1.55; }
+    html.file-mode #direct-file-notice a { display: inline-block; margin-top: 8px; padding: 11px 16px; border-radius: 10px; color: #fff; background: #b94378; text-decoration: none; }
+    html.file-mode #start, html.file-mode #avatar-controls, html.file-mode canvas { display: none !important; }
+    html.desktop-mode, html.desktop-mode body { background: rgba(0,0,0,0) !important; }
+    html.embed-mode, html.embed-mode body { background: transparent !important; }
+    html.embed-mode #start { background: rgba(16,16,25,.62); color: #fff; font-size: 16px; }
+    html.embed-mode #avatar-controls, html.embed-mode #desktop-drag-handle { display: none !important; }
+    html.desktop-mode #start, html.desktop-mode #avatar-controls { display: none !important; }
+    #desktop-error { display: none; }
+    #companion-link {
+      position: fixed; z-index: 8; top: 14px; right: 16px; padding: 9px 13px; border-radius: 12px;
+      color: #fff; background: rgba(40,30,48,.82); border: 1px solid rgba(255,255,255,.22);
+      font: 600 12px/1.2 system-ui, sans-serif; text-decoration: none; backdrop-filter: blur(8px);
+    }
+    #companion-link:hover { background: #b94378; }
+    html.desktop-mode #companion-link, html.embed-mode #companion-link, html.file-mode #companion-link { display: none; }
+    html.desktop-mode #desktop-error:not([hidden]) {
+      display: block; position: fixed; z-index: 1000; top: 12px; left: 12px; max-width: min(560px, calc(100vw - 24px));
+      box-sizing: border-box; padding: 10px 14px; border-radius: 10px; color: #fff; background: rgba(120, 24, 50, .92);
+      border: 1px solid rgba(255,255,255,.35); font: 13px/1.4 system-ui, sans-serif; pointer-events: none;
+    }
+    #desktop-drag-handle { display: none; }
+    html.desktop-mode #walk-status { display: none !important; }
+    html.desktop-mode.interactive #desktop-drag-handle {
+      display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; position: fixed; z-index: 12;
+      top: 12px; left: calc(50% - 155px); width: 310px; height: 34px; border-radius: 17px;
+      background: rgba(35,25,42,.86); border: 1px solid rgba(255,255,255,.3);
+      color: #fff; font: 700 10px/1 system-ui, sans-serif; letter-spacing: .06em;
+      user-select: none; -webkit-app-region: drag; cursor: move;
+    }
+    #desktop-drag-handle span { color: rgba(255,255,255,.78); font-size: 9px; letter-spacing: .02em; }
+    #desktop-drag-handle .resize-step {
+      display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+      border: 1px solid rgba(255,255,255,.28); border-radius: 8px; color: #fff;
+      background: rgba(255,255,255,.13); font: 700 16px/1 system-ui, sans-serif;
+      -webkit-app-region: no-drag; cursor: pointer;
+    }
+    #desktop-drag-handle .resize-step:hover { background: #d96898; }
+    html.desktop-mode.interactive .control-panel { -webkit-app-region: no-drag; }
+    #start {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      z-index: 10; font: 20px sans-serif; color: #444; background: rgba(255, 255, 255, 0.8); cursor: pointer;
+    }
+    #avatar-controls {
+      position: fixed; z-index: 5; inset: auto 18px 18px 18px; display: flex;
+      justify-content: space-between; align-items: end; gap: 14px; pointer-events: none;
+      font: 13px/1.35 system-ui, sans-serif; color: #fff;
+    }
+    .control-panel {
+      pointer-events: auto; padding: 12px; border: 1px solid rgba(255,255,255,.18); border-radius: 16px;
+      background: rgba(34, 24, 42, .78); box-shadow: 0 8px 28px rgba(0,0,0,.22); backdrop-filter: blur(10px);
+    }
+    .panel-title { margin: 0 0 9px; color: #ffe1ee; font-weight: 700; }
+    .mood-buttons { display: flex; flex-wrap: wrap; gap: 6px; max-width: 330px; }
+    .control-panel button {
+      min-width: 40px; min-height: 36px; border: 1px solid rgba(255,255,255,.18); border-radius: 10px;
+      padding: 6px 9px; color: #fff; background: rgba(255,255,255,.10); font: inherit; cursor: pointer;
+      user-select: none; touch-action: none; transition: background .15s, transform .15s;
+    }
+    .control-panel button:hover, .control-panel button.active { background: #d96898; }
+    .control-panel button:active { transform: scale(.94); }
+    #walk-status { min-width: 188px; }
+    #walk-status .state { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+    #walk-status .dot { width: 9px; height: 9px; border-radius: 50%; background: #90e0a2; box-shadow: 0 0 12px #90e0a2; }
+    #walk-status .subtext { margin-top: 5px; color: rgba(255,255,255,.72); font-size: 11px; }
+    @media (max-width: 620px) {
+      #avatar-controls { inset: auto 8px 8px; gap: 6px; align-items: end; }
+      .control-panel { padding: 8px; }
+      #mood-panel { max-width: calc(100vw - 170px); }
+      .mood-buttons { gap: 4px; }
+      .control-panel button { min-height: 32px; padding: 5px 7px; font-size: 12px; }
+      #walk-status { min-width: 0; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.179.1/examples/jsm/",
+        "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.4.1/lib/three-vrm.module.min.js",
+        "@pixiv/three-vrm-animation": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm-animation@3.4.1/lib/three-vrm-animation.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="start">Loading...</div>
+  <div id="desktop-error" hidden></div>
+  <a id="companion-link" href="/companion.html" title="Open Niko's chat, voice input, and dance controls">🎙 Talk &amp; Dances</a>
+  <audio id="voice"></audio>
+  <div id="desktop-drag-handle" title="Drag this bar to move Niko; use the buttons or drag a window corner to resize her">
+    MOVE WINDOW <span>SIZE</span>
+    <button class="resize-step" type="button" data-resize-avatar="smaller" aria-label="Make Niko smaller" title="Make Niko smaller">−</button>
+    <button class="resize-step" type="button" data-resize-avatar="larger" aria-label="Make Niko larger" title="Make Niko larger">+</button>
+  </div>
+  <div id="avatar-controls">
+    <section class="control-panel" id="mood-panel" aria-label="Facial expressions">
+      <div class="panel-title">Expressions</div>
+      <div class="mood-buttons">
+        <button data-mood="neutral" class="active">Neutral</button>
+        <button data-mood="happy">Happy</button>
+        <button data-mood="sad">Sad</button>
+        <button data-mood="angry">Angry</button>
+        <button data-mood="surprised">Surprise</button>
+        <button data-mood="relaxed">Relaxed</button>
+      </div>
+    </section>
+    <section class="control-panel" id="walk-status" aria-label="Autonomous movement status">
+      <div class="state"><span class="dot"></span>Occasional strolls</div>
+      <div class="subtext">Mostly relaxed between walks</div>
+    </section>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+
+    const desktopMode = document.documentElement.classList.contains('desktop-mode');
+    const embedMode = document.documentElement.classList.contains('embed-mode');
+    let idleAnimationsEnabled = true;
+    let activityMode = 'chill';
+    let sceneLighting = 'soft';
+    let hemisphereLight = null;
+    let keyLight = null;
+    const lightingPresets = {
+      soft: { sky: 0xfff9fd, ground: 0xd9ccd4, key: 0xffffff, intensity: Math.PI },
+      warm: { sky: 0xffdfc0, ground: 0x64404d, key: 0xffdfc2, intensity: Math.PI * 0.92 },
+      cool: { sky: 0xd9e9ff, ground: 0x384566, key: 0xdceaff, intensity: Math.PI * 0.95 },
+    };
+    function applySceneLighting(value) {
+      if (['soft', 'warm', 'cool'].includes(value)) sceneLighting = value;
+      const preset = lightingPresets[sceneLighting];
+      if (hemisphereLight) {
+        hemisphereLight.color.setHex(preset.sky);
+        hemisphereLight.groundColor.setHex(preset.ground);
+      }
+      if (keyLight) {
+        keyLight.color.setHex(preset.key);
+        keyLight.intensity = preset.intensity;
+      }
+    }
+    const activityRates = { study: 0.55, game: 1.25, chill: 0.78 };
+    const activityWait = (milliseconds) => milliseconds / (activityRates[activityMode] || activityRates.chill);
+    async function refreshIdleAnimationPreference() {
+      try {
+        const response = await fetch('/preferences', { cache: 'no-store' });
+        if (response.ok) {
+          const settings = await response.json();
+          idleAnimationsEnabled = settings.idle_animations !== false;
+          if (['study', 'game', 'chill'].includes(settings.activity_mode)) activityMode = settings.activity_mode;
+          applySceneLighting(settings.scene_lighting);
+        }
+      } catch { /* keep the last setting while the local server reconnects */ }
+    }
+    void refreshIdleAnimationPreference();
+    setInterval(refreshIdleAnimationPreference, 5000);
+    const requestedClient = new URLSearchParams(location.search).get('client');
+    const avatarClient = ['browser', 'browser_companion', 'desktop'].includes(requestedClient)
+      ? requestedClient : (desktopMode ? 'desktop' : 'browser');
+
+    // ── Transparent companion canvas or regular white browser stage ──
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setClearColor(0x000000, 0);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, desktopMode ? 1.35 : 2));
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const transparentAvatarMode = desktopMode || embedMode;
+    scene.background = transparentAvatarMode ? null : new THREE.Color(0xffffff);
+    const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 20);
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 24),
+      new THREE.MeshStandardMaterial({ color: 0xf8f4f7, roughness: 1 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.035;
+    floor.visible = !transparentAvatarMode;
+    scene.add(floor);
+    const floorGrid = new THREE.GridHelper(8, 16, 0xe1cbd8, 0xeee5eb);
+    floorGrid.position.y = -0.02;
+    floorGrid.material.transparent = true;
+    floorGrid.material.opacity = 0.34;
+    floorGrid.material.depthWrite = false;
+    floorGrid.visible = !transparentAvatarMode;
+    scene.add(floorGrid);
+    hemisphereLight = new THREE.HemisphereLight(0xfff9fd, 0xd9ccd4, 1.25);
+    scene.add(hemisphereLight);
+    keyLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    keyLight.position.set(1, 1, 1);
+    scene.add(keyLight);
+    applySceneLighting(sceneLighting);
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    // ── Load her ──
+    const loader = new GLTFLoader();
+    loader.register((parser) => new VRMLoaderPlugin(parser));
+    let avatarVersion = 0;
+    try {
+      const wardrobeResponse = await fetch('/wardrobe', { cache: 'no-store' });
+      if (wardrobeResponse.ok) avatarVersion = (await wardrobeResponse.json()).version || 0;
+    } catch { /* use the configured avatar if the wardrobe service is unavailable */ }
+    const vrm = (await loader.loadAsync(`/avatar.vrm?v=${avatarVersion}`)).userData.vrm;
+    VRMUtils.rotateVRM0(vrm);  // older VRM 0.x models face away without this
+    const avatarRoot = new THREE.Group();
+    avatarRoot.add(vrm.scene);
+    const footShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.28, 32),
+      new THREE.MeshBasicMaterial({ color: 0x554653, transparent: true, opacity: 0.15, depthWrite: false })
+    );
+    footShadow.rotation.x = -Math.PI / 2;
+    footShadow.position.y = 0.006;
+    footShadow.scale.set(1, 0.58, 1);
+    footShadow.visible = !desktopMode;
+    avatarRoot.add(footShadow);
+    scene.add(avatarRoot);
+
+    // Arms down. VRM 0.x models are mirrored on this axis, so the angle flips.
+    const arm = vrm.meta.metaVersion === '0' ? -1.3 : 1.3;
+    vrm.humanoid.getNormalizedBoneNode('leftUpperArm').rotation.z = -arm;
+    vrm.humanoid.getNormalizedBoneNode('rightUpperArm').rotation.z = arm;
+
+    // ── A little pink pinafore dress over the sample model's white blouse ──
+    function recolorFabric(materialName) {
+      vrm.scene.traverse((object) => {
+        if (!object.isMesh) return;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+          if (!material?.name?.includes(materialName) || !material.map?.image) continue;
+          try {
+            const source = material.map.image;
+            const canvas = document.createElement('canvas');
+            canvas.width = source.width;
+            canvas.height = source.height;
+            const context = canvas.getContext('2d', { willReadFrequently: true });
+            context.drawImage(source, 0, 0);
+            const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+            for (let i = 0; i < pixels.data.length; i += 4) {
+              if (pixels.data[i + 3] === 0) continue;
+              const shade = (pixels.data[i] * 0.2126 + pixels.data[i + 1] * 0.7152 + pixels.data[i + 2] * 0.0722) / 255;
+              pixels.data[i] = 184 + shade * 62;
+              pixels.data[i + 1] = 151 + shade * 75;
+              pixels.data[i + 2] = 196 + shade * 59;
+            }
+            context.putImageData(pixels, 0, 0);
+            const fabric = new THREE.CanvasTexture(canvas);
+            fabric.colorSpace = material.map.colorSpace;
+            fabric.flipY = material.map.flipY;
+            fabric.wrapS = material.map.wrapS;
+            fabric.wrapT = material.map.wrapT;
+            fabric.needsUpdate = true;
+            material.map = fabric;
+            material.needsUpdate = true;
+          } catch (error) {
+            console.warn(`Niko's ${materialName} tint could not be applied:`, error);
+          }
+        }
+      });
+    }
+
+    function makeFlaredSkirt(topY, height, topRadius, hemRadius, material, pleats = true) {
+      const segments = 72;
+      const rings = 10;
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+      for (let row = 0; row <= rings; row++) {
+        const t = row / rings;
+        const baseRadius = topRadius + (hemRadius - topRadius) * t;
+        for (let col = 0; col <= segments; col++) {
+          const angle = (col / segments) * Math.PI * 2;
+          const fold = pleats ? Math.cos(angle * 18) * Math.sin(t * Math.PI) * 0.025 : 0;
+          const radius = baseRadius * (1 + fold);
+          positions.push(Math.cos(angle) * radius, topY - height * t, Math.sin(angle) * radius);
+          uvs.push(col / segments, t);
+        }
+      }
+      for (let row = 0; row < rings; row++) {
+        for (let col = 0; col < segments; col++) {
+          const a = row * (segments + 1) + col;
+          const b = a + 1;
+          const c = a + segments + 1;
+          const d = c + 1;
+          indices.push(a, b, c, b, d, c);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      const skirt = new THREE.Mesh(geometry, material);
+      skirt.frustumCulled = false;
+      return skirt;
+    }
+
+    function addDressBow(parent, x, y, z, size, material) {
+      for (const side of [-1, 1]) {
+        const loop = new THREE.Shape();
+        loop.moveTo(0, 0);
+        loop.bezierCurveTo(side * size * 0.26, size * 0.52, side * size * 0.9, size * 0.48, side * size, size * 0.1);
+        loop.bezierCurveTo(side * size * 0.84, -size * 0.32, side * size * 0.28, -size * 0.36, 0, 0);
+        const wing = new THREE.Mesh(new THREE.ShapeGeometry(loop), material);
+        wing.position.set(x, y, z);
+        parent.add(wing);
+      }
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(size * 0.19, 16, 12), material);
+      knot.position.set(x, y, z + size * 0.035);
+      parent.add(knot);
+    }
+
+    function addCuteDress() {
+      const root = vrm.scene;
+      root.updateMatrixWorld(true);
+      const hips = root.worldToLocal(vrm.humanoid.getNormalizedBoneNode('hips').getWorldPosition(new THREE.Vector3()));
+      const chestBone = vrm.humanoid.getNormalizedBoneNode('upperChest')
+        || vrm.humanoid.getNormalizedBoneNode('chest');
+      if (!chestBone) return;
+      const chest = root.worldToLocal(chestBone.getWorldPosition(new THREE.Vector3()));
+      const torso = Math.max(0.2, chest.y - hips.y);
+      const topY = torso * 0.08;
+      const skirtHeight = torso * 1.68;
+      const topRadius = torso * 0.61;
+      const hemRadius = torso * 1.19;
+      const hemY = topY - skirtHeight;
+      const frontZ = torso * 0.43;
+      const dress = new THREE.Group();
+      dress.position.copy(hips);
+      root.add(dress);
+
+      const skirtMaterial = new THREE.MeshToonMaterial({ color: 0xe99fbe, side: THREE.DoubleSide });
+      const frillMaterial = new THREE.MeshToonMaterial({ color: 0xffeff6, side: THREE.DoubleSide });
+      const trimMaterial = new THREE.MeshToonMaterial({ color: 0xffdce9, side: THREE.DoubleSide });
+      const bowMaterial = new THREE.MeshToonMaterial({ color: 0xd96898, side: THREE.DoubleSide });
+      const goldMaterial = new THREE.MeshToonMaterial({ color: 0xf2cf83 });
+
+      dress.add(makeFlaredSkirt(topY, skirtHeight, topRadius, hemRadius, skirtMaterial));
+      dress.add(makeFlaredSkirt(hemY + torso * 0.10, torso * 0.12, hemRadius * 0.91, hemRadius * 1.035, frillMaterial, false));
+
+      const belt = new THREE.Mesh(new THREE.TorusGeometry(topRadius * 0.98, torso * 0.035, 8, 72), trimMaterial);
+      belt.rotation.x = Math.PI / 2;
+      belt.position.y = topY - torso * 0.025;
+      dress.add(belt);
+
+      const hem = new THREE.Mesh(new THREE.TorusGeometry(hemRadius, torso * 0.025, 8, 72), frillMaterial);
+      hem.rotation.x = Math.PI / 2;
+      hem.position.y = hemY;
+      dress.add(hem);
+
+      const bib = new THREE.Shape();
+      bib.moveTo(-torso * 0.28, torso * 0.89);
+      bib.quadraticCurveTo(0, torso * 0.96, torso * 0.28, torso * 0.89);
+      bib.lineTo(torso * 0.40, torso * 0.13);
+      bib.quadraticCurveTo(0, torso * 0.07, -torso * 0.40, torso * 0.13);
+      bib.closePath();
+      const bibMesh = new THREE.Mesh(new THREE.ShapeGeometry(bib), frillMaterial);
+      bibMesh.position.z = frontZ;
+      dress.add(bibMesh);
+
+      const strapMaterial = new THREE.MeshToonMaterial({ color: 0xe99fbe });
+      for (const side of [-1, 1]) {
+        const strapLength = torso * 0.80;
+        const strap = new THREE.Mesh(new THREE.CylinderGeometry(torso * 0.045, torso * 0.045, strapLength, 10), strapMaterial);
+        strap.position.set(side * torso * 0.34, torso * 0.50, frontZ - torso * 0.015);
+        dress.add(strap);
+      }
+
+      addDressBow(dress, 0, torso * 0.79, frontZ + torso * 0.018, torso * 0.30, bowMaterial);
+      for (const buttonY of [0.60, 0.43, 0.26]) {
+        const button = new THREE.Mesh(new THREE.SphereGeometry(torso * 0.022, 12, 8), goldMaterial);
+        button.position.set(0, torso * buttonY, frontZ + torso * 0.012);
+        dress.add(button);
+      }
+    }
+
+    // Miyako already has a finished outfit; the sample avatar's pinafore overlay would cover it.
+
+    // ── Camera: fit the complete avatar and place her feet near the desktop window's bottom edge.
+    //    Drag to orbit the camera, right-drag to pan, and scroll to zoom. ──
+    const headY = vrm.humanoid.getNormalizedBoneNode('head').getWorldPosition(new THREE.Vector3()).y;
+    vrm.scene.updateMatrixWorld(true);
+    const avatarBounds = new THREE.Box3().setFromObject(vrm.scene);
+    const avatarSize = avatarBounds.getSize(new THREE.Vector3());
+    const avatarCenter = avatarBounds.getCenter(new THREE.Vector3());
+    const avatarHeight = Math.max(avatarSize.y, headY);
+    const desktopCameraTarget = new THREE.Vector3(
+      avatarCenter.x,
+      avatarCenter.y + avatarHeight * 0.29,
+      avatarCenter.z,
+    );
+    if (desktopMode && avatarHeight > 0) {
+      const visibleHeight = 0.62;
+      const distance = avatarHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * visibleHeight);
+      camera.position.set(avatarCenter.x, avatarCenter.y + avatarHeight * 0.035, avatarCenter.z + distance);
+      camera.lookAt(desktopCameraTarget);
+    } else {
+      camera.position.set(0, headY * 1.35, headY * 2.1);
+    }
+    const controls = new OrbitControls(camera, renderer.domElement);
+    if (desktopMode) controls.target.copy(desktopCameraTarget);
+    else controls.target.set(0, headY * 0.55, 0);
+    controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    controls.minDistance = 0.5;
+    controls.maxDistance = 5;
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;  // lower = longer glide
+    controls.enabled = !desktopMode;
+
+    const desktopViewHeight = desktopMode
+      ? 2 * camera.position.distanceTo(desktopCameraTarget) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+      : 0;
+    const desktopViewWidth = desktopViewHeight * camera.aspect;
+    function clampDesktopAvatarPosition(x, y) {
+      if (!desktopMode) return { x, y };
+      const marginX = avatarSize.x * 0.06;
+      const marginY = avatarHeight * 0.025;
+      return {
+        x: THREE.MathUtils.clamp(
+          x,
+          desktopCameraTarget.x - desktopViewWidth / 2 + marginX - avatarBounds.min.x,
+          desktopCameraTarget.x + desktopViewWidth / 2 - marginX - avatarBounds.max.x,
+        ),
+        y: THREE.MathUtils.clamp(
+          y,
+          desktopCameraTarget.y - desktopViewHeight / 2 + marginY - avatarBounds.min.y,
+          desktopCameraTarget.y + desktopViewHeight / 2 - marginY - avatarBounds.max.y,
+        ),
+      };
+    }
+    if (desktopMode) {
+      try {
+        if (new URLSearchParams(location.search).get('reset') === '1') {
+          localStorage.removeItem('niko-desktop-avatar-position-v2');
+        } else {
+          const savedPosition = JSON.parse(localStorage.getItem('niko-desktop-avatar-position-v2') || 'null');
+          if (Number.isFinite(savedPosition?.x) && Number.isFinite(savedPosition?.y)) {
+            const clamped = clampDesktopAvatarPosition(savedPosition.x, savedPosition.y);
+            if (Number.isFinite(clamped.x) && Number.isFinite(clamped.y)) {
+              avatarRoot.position.set(clamped.x, clamped.y, 0);
+            }
+          }
+        }
+      } catch { /* use the safe default if saved coordinates are unavailable */ }
+    }
+
+    // The eyes follow the desktop cursor; in a normal browser they follow the local pointer.
+    const gazeTarget = new THREE.Object3D();
+    camera.add(gazeTarget);
+    const bodyGazeTarget = new THREE.Object3D();
+    scene.add(bodyGazeTarget);
+    const bodyLookPoint = new THREE.Vector3();
+    let gazeX = 0.5;
+    let gazeY = 0.5;
+    const updateGazePoint = (point) => {
+      gazeX = THREE.MathUtils.clamp(point.x, 0, 1);
+      gazeY = THREE.MathUtils.clamp(point.y, 0, 1);
+    };
+    addEventListener('pointermove', (event) => updateGazePoint({ x: event.clientX / innerWidth, y: event.clientY / innerHeight }));
+    if (vrm.lookAt) vrm.lookAt.target = gazeTarget;
+    if (window.nikoDesktop) {
+      window.nikoDesktop.onCursorMove(updateGazePoint);
+      window.nikoDesktop.onInteractionChange((enabled) => {
+        document.documentElement.classList.toggle('interactive', enabled);
+        controls.enabled = enabled && !desktopMode;
+      });
+    }
+
+    // ── She picks nearby destinations and wanders around the stage on her own ──
+    const bone = (name) => vrm.humanoid.getNormalizedBoneNode(name);
+    const walkBones = {
+      leftLeg: bone('leftUpperLeg'), rightLeg: bone('rightUpperLeg'),
+      leftKnee: bone('leftLowerLeg'), rightKnee: bone('rightLowerLeg'),
+      leftEye: bone('leftEye'), rightEye: bone('rightEye'),
+      leftArm: bone('leftUpperArm'), rightArm: bone('rightUpperArm'),
+      leftForearm: bone('leftLowerArm'), rightForearm: bone('rightLowerArm'),
+      leftHand: bone('leftHand'), rightHand: bone('rightHand'),
+      spine: bone('spine'), chest: bone('chest'), upperChest: bone('upperChest'),
+      neck: bone('neck'), head: bone('head'), hips: bone('hips'),
+    };
+    const basePose = new Map(Object.values(walkBones).filter(Boolean).map((node) => [node, {
+      rotation: node.rotation.clone(), position: node.position.clone(),
+    }]));
+    let walkBlend = 0;
+    let sittingMode = false;
+    let sitBlend = 0;
+    let walkPhase = 0;
+    const roamTarget = new THREE.Vector3();
+    let roaming = false;
+    let nextRoamAt = performance.now() + activityWait(desktopMode ? 22000 + Math.random() * 15000 : 4500 + Math.random() * 4500);
+    let walkReturnYaw = avatarRoot.rotation.y;
+    let returningFromWalk = false;
+    let strollSpeed = 0.32;
+    let strollTempo = 8.0;
+    function chooseRoamTarget() {
+      let x = avatarRoot.position.x;
+      let z = avatarRoot.position.z;
+      if (desktopMode) {
+        const span = Math.min(0.42, desktopViewWidth * 0.25);
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const candidate = avatarRoot.position.x + THREE.MathUtils.randFloat(-span, span);
+          x = clampDesktopAvatarPosition(candidate, avatarRoot.position.y).x;
+          z = avatarRoot.position.z;
+          if (Math.abs(x - avatarRoot.position.x) > 0.12) break;
+        }
+      } else {
+        for (let attempt = 0; attempt < 8; attempt++) {
+          x = THREE.MathUtils.randFloat(-0.70, 0.70);
+          z = THREE.MathUtils.randFloat(-0.45, 0.45);
+          if (Math.hypot(x - avatarRoot.position.x, z - avatarRoot.position.z) > 0.24) break;
+        }
+      }
+      roamTarget.set(x, 0, z);
+      strollSpeed = THREE.MathUtils.randFloat(0.28, 0.39);
+      strollTempo = THREE.MathUtils.randFloat(7.4, 8.8);
+      walkReturnYaw = avatarRoot.rotation.y;
+      returningFromWalk = false;
+      roaming = true;
+    }
+    function updateWalk(delta, elapsed) {
+      const now = performance.now();
+      const isSpeaking = browserSpeaking || mediaSpeaking;
+      if (!idleAnimationsEnabled && roaming) {
+        roaming = false;
+        returningFromWalk = false;
+        walkBlend = 0;
+      }
+      let dx = roamTarget.x - avatarRoot.position.x;
+      let dz = roamTarget.z - avatarRoot.position.z;
+      let distance = Math.hypot(dx, dz);
+      if (roaming && distance < 0.045) {
+        roaming = false;
+        returningFromWalk = true;
+        nextRoamAt = now + activityWait(desktopMode ? 18000 + Math.random() * 24000 : 7000 + Math.random() * 13000);
+      }
+      if (idleAnimationsEnabled && !sittingMode && !roaming && !idleAction && !isSpeaking && now >= nextRoamAt) {
+        chooseRoamTarget();
+        dx = roamTarget.x - avatarRoot.position.x;
+        dz = roamTarget.z - avatarRoot.position.z;
+        distance = Math.hypot(dx, dz);
+      }
+      let canStartWalking = false;
+      if (roaming && distance > 0.045 && !isSpeaking) {
+        const desiredFacing = Math.atan2(dx, dz);
+        let turn = desiredFacing - avatarRoot.rotation.y;
+        while (turn > Math.PI) turn -= Math.PI * 2;
+        while (turn < -Math.PI) turn += Math.PI * 2;
+        avatarRoot.rotation.y += THREE.MathUtils.clamp(turn, -delta * 2.4, delta * 2.4);
+        canStartWalking = Math.abs(turn) < 0.48;
+      }
+      const isMoving = roaming && distance > 0.045 && !isSpeaking && canStartWalking;
+      walkBlend += ((isMoving ? 1 : 0) - walkBlend) * Math.min(1, delta * 3.8);
+      if (isMoving) {
+        const step = Math.min(distance, delta * strollSpeed * (0.28 + walkBlend * 0.72));
+        avatarRoot.position.x += (dx / distance) * step;
+        avatarRoot.position.z += (dz / distance) * step;
+      }
+      walkPhase += delta * strollTempo;
+
+      const swing = Math.sin(walkPhase) * 0.42 * walkBlend;
+      const kneeL = Math.max(0, -Math.sin(walkPhase)) * 0.50 * walkBlend;
+      const kneeR = Math.max(0, Math.sin(walkPhase)) * 0.50 * walkBlend;
+      const setX = (node, value) => {
+        if (node && basePose.has(node)) node.rotation.x = basePose.get(node).rotation.x + value;
+      };
+      setX(walkBones.leftLeg, swing);
+      setX(walkBones.rightLeg, -swing);
+      setX(walkBones.leftKnee, kneeL);
+      setX(walkBones.rightKnee, kneeR);
+      setX(walkBones.leftArm, -swing * 0.55);
+      setX(walkBones.rightArm, swing * 0.55);
+      if (walkBones.hips) {
+        walkBones.hips.position.y = basePose.get(walkBones.hips).position.y + Math.abs(Math.sin(walkPhase)) * 0.025 * walkBlend;
+      }
+      if (returningFromWalk && !roaming && !sittingMode && !isSpeaking) {
+        let heading = walkReturnYaw - avatarRoot.rotation.y;
+        while (heading > Math.PI) heading -= Math.PI * 2;
+        while (heading < -Math.PI) heading += Math.PI * 2;
+        const correction = THREE.MathUtils.clamp(heading, -delta * 0.9, delta * 0.9);
+        avatarRoot.rotation.y += correction;
+        if (Math.abs(heading) < 0.025) {
+          avatarRoot.rotation.y = walkReturnYaw;
+          returningFromWalk = false;
+        }
+      }
+    }
+
+    // Fold her legs forward into a relaxed perch while desktop sit mode is active.
+    const seatedLegs = [
+      [walkBones.leftLeg, -1.08], [walkBones.rightLeg, -1.00],
+      [walkBones.leftKnee, 1.48], [walkBones.rightKnee, 1.42],
+    ];
+    function updateSitPose(delta) {
+      const target = sittingMode ? 1 : 0;
+      sitBlend += (target - sitBlend) * Math.min(1, delta * 3.6);
+      for (const [node, angle] of seatedLegs) {
+        if (!node || !basePose.has(node)) continue;
+        node.rotation.x = basePose.get(node).rotation.x + angle * sitBlend;
+      }
+    }
+
+    // A shuffled action deck gives her a broad, non-repeating range of idle body language.
+    const idleActionNames = [
+      'glance', 'nod', 'wave', 'stretch', 'weightShift', 'surprise', 'foldedArms', 'claspHands',
+      'handsOnHips', 'facepalm', 'thinking', 'shrug', 'cheer', 'point', 'bow', 'curtsy',
+      'handOnHeart', 'headShake', 'eyeRoll', 'yawn', 'thumbsUp', 'sassyLook', 'wink', 'sideEye',
+      'fingerWag', 'dismissiveWave', 'laugh', 'handsUp', 'clap', 'boredSlouch', 'leanIn',
+      'salute', 'doubleShrug', 'coyPose', 'lookAway', 'nervous',
+    ];
+    const turnActionNames = ['turnLeft', 'turnRight', 'turnAround'];
+    const turnActionSet = new Set(turnActionNames);
+    const idleActionSet = new Set([...idleActionNames, ...turnActionNames]);
+    let idleActionBag = [];
+    let lastAutomaticIdleAction = null;
+    function drawAutomaticIdleAction() {
+      if (idleActionBag.length === 0) {
+        idleActionBag = [...idleActionNames];
+        for (let i = idleActionBag.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [idleActionBag[i], idleActionBag[j]] = [idleActionBag[j], idleActionBag[i]];
+        }
+        if (idleActionBag.length > 1 && idleActionBag[idleActionBag.length - 1] === lastAutomaticIdleAction) {
+          [idleActionBag[0], idleActionBag[idleActionBag.length - 1]] = [idleActionBag[idleActionBag.length - 1], idleActionBag[0]];
+        }
+      }
+      lastAutomaticIdleAction = idleActionBag.pop();
+      return lastAutomaticIdleAction;
+    }
+    let idleAction = null;
+    let idleActionStarted = 0;
+    let idleActionDuration = 0;
+    let idleActionSide = 1;
+    let turnStartYaw = 0;
+    let turnDelta = 0;
+    let nextTurnAt = performance.now() + activityWait(14000 + Math.random() * 12000);
+    let nextIdleActionAt = performance.now() + activityWait(3500 + Math.random() * 3500);
+    let speechStartedAt = 0;
+    let speakingLastFrame = false;
+    let speechGesture = null;
+    let nextSpeechGestureAt = 0;
+    function startIdleAction(now, requestedAction = null) {
+      idleAction = idleActionSet.has(requestedAction)
+        ? requestedAction
+        : drawAutomaticIdleAction();
+      idleActionStarted = now;
+      idleActionDuration = ({
+        foldedArms: 2600, claspHands: 2300, handsOnHips: 2200, facepalm: 1450, thinking: 2300,
+        shrug: 1300, cheer: 1500, point: 1250, wave: 1600, stretch: 1850, surprise: 950,
+        bow: 1600, curtsy: 1900, handOnHeart: 1900, headShake: 1350, eyeRoll: 1200,
+        yawn: 1750, thumbsUp: 1400, sassyLook: 2400, weightShift: 1250, nod: 1150, glance: 1000,
+        wink: 1450, sideEye: 1900, fingerWag: 1750, dismissiveWave: 1650, laugh: 1900,
+        handsUp: 1550, clap: 1450, boredSlouch: 2600, leanIn: 1800, salute: 1500,
+        doubleShrug: 1750, coyPose: 2200, lookAway: 1900, nervous: 1800,
+        turnLeft: 3600, turnRight: 3600, turnAround: 4600,
+      })[idleAction] || 1100;
+      idleActionSide = Math.random() < 0.5 ? -1 : 1;
+      if (turnActionSet.has(idleAction)) {
+        returningFromWalk = false;
+        nextTurnAt = now + activityWait(18000 + Math.random() * 22000);
+        turnStartYaw = avatarRoot.rotation.y;
+        turnDelta = idleAction === 'turnLeft' ? -1.15
+          : idleAction === 'turnRight' ? 1.15
+            : (Math.random() < 0.5 ? -1 : 1) * Math.PI;
+      }
+    }
+    if (desktopMode) startIdleAction(performance.now(), 'claspHands');
+    function updateBodyMotion(delta, elapsed) {
+      const now = performance.now();
+      const isSpeaking = browserSpeaking || mediaSpeaking;
+      if (!isSpeaking && speakingLastFrame) {
+        if (speechPose && idleAction === speechPose) {
+          idleActionStarted = now - idleActionDuration * 0.62;
+        }
+        speechPose = null;
+      }
+      if (isSpeaking && !speakingLastFrame) {
+        speechStartedAt = now;
+        nextSpeechGestureAt = now + 450 + Math.random() * 800;
+      }
+      if (!isSpeaking) speechGesture = null;
+      if (isSpeaking && !speechGesture && now >= nextSpeechGestureAt) {
+        speechGesture = {
+          side: Math.random() < 0.5 ? 'left' : 'right',
+          started: now,
+          duration: 520 + Math.random() * 280,
+        };
+      }
+      if (speechGesture && now - speechGesture.started >= speechGesture.duration) {
+        speechGesture = null;
+        nextSpeechGestureAt = now + 1300 + Math.random() * 1800;
+      }
+      speakingLastFrame = isSpeaking;
+
+      if (idleAnimationsEnabled && !isSpeaking && !sittingMode && !roaming && !idleAction && now >= nextTurnAt) {
+        const turnChoices = ['turnLeft', 'turnRight', 'turnAround'];
+        const weights = [0.40, 0.40, 0.20];
+        let pick = Math.random();
+        let turn = turnChoices[0];
+        for (let index = 0; index < weights.length; index++) {
+          pick -= weights[index];
+          if (pick <= 0) { turn = turnChoices[index]; break; }
+        }
+        startIdleAction(now, turn);
+        nextIdleActionAt = now + activityWait(idleActionDuration + 3500 + Math.random() * 5000);
+      } else if (idleAnimationsEnabled && !isSpeaking && !roaming && !idleAction && now >= nextIdleActionAt) {
+        startIdleAction(now);
+      }
+      const holdingSpeechPose = isSpeaking && speechPose && idleAction === speechPose;
+      const actionForFrame = idleAction;
+      let actionProgress = holdingSpeechPose ? 0.5 : 0;
+      let completedTurn = false;
+      if (idleAction) {
+        if (!holdingSpeechPose) {
+          actionProgress = THREE.MathUtils.clamp((now - idleActionStarted) / idleActionDuration, 0, 1);
+        }
+        if (actionProgress >= 1 && !isSpeaking) {
+          completedTurn = turnActionSet.has(idleAction);
+          idleAction = null;
+          nextIdleActionAt = now + activityWait(4500 + Math.random() * 5500);
+          actionProgress = 0;
+        }
+      }
+      if (turnActionSet.has(actionForFrame)) {
+        const p = completedTurn ? 1 : actionProgress;
+        const smooth = (start, end, value) => {
+          const t = THREE.MathUtils.clamp((value - start) / (end - start), 0, 1);
+          return t * t * (3 - 2 * t);
+        };
+        const amount = p < 0.24 ? smooth(0, 0.24, p)
+          : p < 0.68 ? 1
+            : 1 - smooth(0.68, 1, p);
+        avatarRoot.rotation.y = turnStartYaw + turnDelta * amount;
+      }
+      const actionPulse = Math.sin(actionProgress * Math.PI);
+      const holdProgress = actionProgress < 0.2
+        ? actionProgress / 0.2
+        : actionProgress > 0.8 ? (1 - actionProgress) / 0.2 : 1;
+      const actionHold = holdProgress * holdProgress * (3 - 2 * holdProgress);
+      const idleWeight = !isSpeaking && !roaming ? 1 : 0;
+      const speakingWeight = isSpeaking ? 1 : 0;
+      const breath = Math.sin(elapsed * 1.8) * 0.012;
+      const slowSway = Math.sin(elapsed * 0.55) * 0.018 * idleWeight;
+      let headX = Math.sin(elapsed * 1.05) * 0.012;
+      let headY = Math.sin(elapsed * 0.43) * 0.018 * idleWeight;
+      let headZ = Math.sin(elapsed * 0.72) * 0.014 * idleWeight;
+      let chestX = 0;
+      let chestY = slowSway * 0.55;
+      let chestZ = -slowSway;
+      let hipsZ = slowSway * 0.35;
+
+      if (sittingMode) {
+        headZ += Math.sin(elapsed * 0.62) * 0.025;
+        chestY += Math.sin(elapsed * 0.48) * 0.012;
+      }
+
+      if (idleAction === 'glance') {
+        headY += idleActionSide * 0.25 * actionPulse;
+        chestY += idleActionSide * 0.055 * actionPulse;
+      } else if (idleAction === 'nod') {
+        headX += Math.sin(actionProgress * Math.PI * 3) * 0.13 * actionPulse;
+      } else if (idleAction === 'weightShift') {
+        hipsZ += idleActionSide * 0.045 * actionPulse;
+        chestZ -= idleActionSide * 0.035 * actionPulse;
+      } else if (idleAction === 'stretch') {
+        headX -= 0.08 * actionPulse;
+      } else if (idleAction === 'surprise') {
+        headX -= 0.10 * actionPulse;
+        chestZ += idleActionSide * 0.055 * actionPulse;
+      } else if (idleAction === 'headShake') {
+        headY += Math.sin(actionProgress * Math.PI * 4) * 0.24 * actionHold;
+      } else if (idleAction === 'eyeRoll') {
+        headY += idleActionSide * 0.24 * actionHold;
+        headZ += idleActionSide * 0.06 * actionHold;
+      } else if (idleAction === 'bow') {
+        chestX += 0.20 * actionHold;
+        headX += 0.12 * actionHold;
+      } else if (idleAction === 'curtsy') {
+        chestX += 0.14 * actionHold;
+        hipsZ += idleActionSide * 0.065 * actionHold;
+      } else if (idleAction === 'yawn') {
+        headX += 0.14 * actionPulse;
+      } else if (idleAction === 'sassyLook') {
+        headY += idleActionSide * 0.14 * actionHold;
+        headZ -= idleActionSide * 0.08 * actionHold;
+      } else if (idleAction === 'sideEye') {
+        headY += idleActionSide * 0.20 * actionHold;
+        headZ -= idleActionSide * 0.055 * actionHold;
+      } else if (idleAction === 'lookAway') {
+        headY += idleActionSide * 0.30 * actionHold;
+        headX += 0.035 * actionHold;
+      } else if (idleAction === 'leanIn') {
+        chestX += 0.13 * actionHold;
+        headX += 0.045 * actionHold;
+      } else if (idleAction === 'boredSlouch') {
+        chestX += 0.105 * actionHold;
+        headX += 0.11 * actionHold;
+        headZ += idleActionSide * 0.035 * actionHold;
+      } else if (idleAction === 'laugh') {
+        chestX += Math.sin(actionProgress * Math.PI * 5) * 0.055 * actionPulse;
+        headX += Math.sin(actionProgress * Math.PI * 5) * 0.06 * actionPulse;
+      } else if (idleAction === 'doubleShrug') {
+        headZ += idleActionSide * 0.06 * actionPulse;
+        chestZ += Math.sin(actionProgress * Math.PI * 4) * 0.045 * actionPulse;
+      } else if (idleAction === 'nervous') {
+        headY += idleActionSide * 0.07 * actionPulse;
+        chestZ += Math.sin(actionProgress * Math.PI * 8) * 0.018 * actionPulse;
+      } else if (idleAction === 'dismissiveWave') {
+        headY += -idleActionSide * 0.16 * actionHold;
+        headZ += idleActionSide * 0.05 * actionHold;
+      } else if (idleAction === 'wink') {
+        headY += idleActionSide * 0.07 * actionHold;
+        headZ -= idleActionSide * 0.09 * actionHold;
+      } else if (turnActionSet.has(idleAction)) {
+        const turnAmount = turnDelta * (actionProgress < 0.24
+          ? actionPulse * 0.18
+          : actionProgress < 0.68 ? 0.18 : actionPulse * 0.18);
+        chestY += turnAmount * 0.14;
+        chestZ -= Math.sign(turnDelta) * 0.025 * actionPulse;
+        headZ += Math.sign(turnDelta) * 0.025 * actionPulse;
+      }
+      if (speakingWeight) {
+        const talkingTime = (now - speechStartedAt) / 1000;
+        headX += Math.sin(talkingTime * 2.7) * 0.018;
+        chestZ += Math.sin(talkingTime * 1.7) * 0.012;
+      }
+
+      if (walkBones.spine) {
+        const base = basePose.get(walkBones.spine).rotation;
+        walkBones.spine.rotation.x = base.x + breath + 0.018 * walkBlend + chestX * 0.35;
+        walkBones.spine.rotation.y = base.y + chestY * 0.35;
+        walkBones.spine.rotation.z = base.z + chestZ * 0.35;
+      }
+      const chestShare = walkBones.upperChest ? 0.45 : 1;
+      const upperChestShare = walkBones.chest ? 0.55 : 1;
+      const stretchX = idleAction === 'stretch' ? -0.035 * actionPulse : 0;
+      if (walkBones.chest) {
+        const base = basePose.get(walkBones.chest).rotation;
+        walkBones.chest.rotation.x = base.x + (breath + 0.025 * walkBlend + chestX + stretchX) * chestShare;
+        walkBones.chest.rotation.y = base.y + chestY * chestShare;
+        walkBones.chest.rotation.z = base.z + chestZ * chestShare;
+      }
+      if (walkBones.upperChest) {
+        const base = basePose.get(walkBones.upperChest).rotation;
+        walkBones.upperChest.rotation.x = base.x + (breath + 0.025 * walkBlend + chestX + stretchX) * upperChestShare;
+        walkBones.upperChest.rotation.y = base.y + chestY * upperChestShare;
+        walkBones.upperChest.rotation.z = base.z + chestZ * upperChestShare;
+      }
+      if (walkBones.neck) {
+        const base = basePose.get(walkBones.neck).rotation;
+        walkBones.neck.rotation.x = base.x + headX * 0.35;
+        walkBones.neck.rotation.y = base.y + headY * 0.35;
+        walkBones.neck.rotation.z = base.z + headZ * 0.35;
+      }
+      if (walkBones.head) {
+        const base = basePose.get(walkBones.head).rotation;
+        walkBones.head.rotation.x = base.x + headX;
+        walkBones.head.rotation.y = base.y + headY;
+        walkBones.head.rotation.z = base.z + headZ;
+      }
+      if (!vrm.lookAt) {
+        const lookingAlongBody = roaming || turnActionSet.has(idleAction);
+        for (const eye of [walkBones.leftEye, walkBones.rightEye]) {
+          if (!eye) continue;
+          const base = basePose.get(eye).rotation;
+          eye.rotation.y = base.y + (lookingAlongBody ? 0 : (gazeX - 0.5) * 0.22);
+          eye.rotation.x = base.x + (lookingAlongBody ? 0 : (0.5 - gazeY) * 0.16);
+        }
+      }
+      if (walkBones.hips) {
+        const base = basePose.get(walkBones.hips).rotation;
+        walkBones.hips.rotation.z = base.z + hipsZ;
+      }
+
+      const gesture = speechGesture
+        ? Math.sin(Math.PI * THREE.MathUtils.clamp((now - speechGesture.started) / speechGesture.duration, 0, 1))
+        : 0;
+      const gestureSize = ['happy', 'excited', 'laugh'].includes(targetMood) ? 0.68
+        : ['surprised', 'shocked'].includes(targetMood) ? 0.76
+          : targetMood === 'sad' ? 0.22 : 0.48;
+      const speakingLift = gesture * gestureSize;
+      const idleLift = idleAction === 'wave' || idleAction === 'dismissiveWave' ? actionPulse * 0.96
+        : idleAction === 'stretch' ? actionPulse * 1.42
+          : idleAction === 'surprise' || idleAction === 'handsUp' ? actionPulse * 0.72
+            : idleAction === 'clap' ? actionPulse * 0.58 : 0;
+      const wavingSide = ['wave', 'dismissiveWave'].includes(idleAction) ? (idleActionSide < 0 ? 'left' : 'right') : null;
+      for (const side of ['left', 'right']) {
+        const upper = walkBones[`${side}Arm`];
+        const forearm = walkBones[`${side}Forearm`];
+        const hand = walkBones[`${side}Hand`];
+        const baseUpper = upper && basePose.get(upper);
+        const baseForearm = forearm && basePose.get(forearm);
+        const baseHand = hand && basePose.get(hand);
+        const sign = baseUpper ? -Math.sign(baseUpper.rotation.z || (side === 'right' ? -1 : 1)) : (side === 'right' ? 1 : -1);
+        const chosenSide = side === (idleActionSide < 0 ? 'left' : 'right');
+        const talkForSide = speechGesture?.side === side ? speakingLift : 0;
+        const idleForSide = idleAction === 'stretch' || idleAction === 'surprise'
+          ? idleLift : wavingSide === side ? idleLift : 0;
+        let poseLift = 0;
+        let poseYaw = 0;
+        let elbowX = 0;
+        let elbowZ = 0;
+        let handX = 0;
+        let handZ = 0;
+        if (idleAction === 'foldedArms' || idleAction === 'sassyLook') {
+          poseLift = sign * 1.12 * actionHold;
+          poseYaw = sign * 0.16 * actionHold;
+          elbowX = -0.30 * actionHold;
+          elbowZ = -sign * 0.94 * actionHold;
+          handZ = sign * 0.10 * actionHold;
+        } else if (idleAction === 'claspHands') {
+          poseLift = sign * 1.12 * actionHold;
+          poseYaw = sign * 0.12 * actionHold;
+          elbowX = -0.88 * actionHold;
+          elbowZ = -sign * 0.48 * actionHold;
+          handZ = sign * 0.18 * actionHold;
+        } else if (idleAction === 'handsOnHips') {
+          poseLift = sign * 0.18 * actionHold;
+          poseYaw = sign * 0.32 * actionHold;
+          elbowX = -0.15 * actionHold;
+          elbowZ = sign * 0.76 * actionHold;
+        } else if (idleAction === 'facepalm' && chosenSide) {
+          poseLift = sign * 1.60 * actionHold;
+          poseYaw = sign * 0.12 * actionHold;
+          elbowX = -0.84 * actionHold;
+          elbowZ = -sign * 0.34 * actionHold;
+        } else if (idleAction === 'thinking' && chosenSide) {
+          poseLift = sign * 1.04 * actionHold;
+          poseYaw = sign * 0.08 * actionHold;
+          elbowX = -0.98 * actionHold;
+          elbowZ = sign * 0.22 * actionHold;
+          handZ = -sign * 0.12 * actionHold;
+        } else if (idleAction === 'shrug' || idleAction === 'doubleShrug') {
+          poseLift = sign * 1.72 * actionHold;
+          poseYaw = sign * 0.18 * actionHold;
+          elbowX = (idleAction === 'doubleShrug' ? 0.22 : 0.12) * actionHold;
+          elbowZ = -sign * 0.32 * actionHold;
+        } else if (idleAction === 'cheer') {
+          poseLift = sign * 2.45 * actionHold;
+          poseYaw = -sign * 0.08 * actionHold;
+          elbowZ = 0.20 * actionHold;
+        } else if (idleAction === 'point' && chosenSide) {
+          poseLift = sign * 1.72 * actionHold;
+          poseYaw = sign * 0.20 * actionHold;
+          elbowX = -0.14 * actionHold;
+          elbowZ = -sign * 0.12 * actionHold;
+        } else if (idleAction === 'handOnHeart' && chosenSide) {
+          poseLift = sign * 1.04 * actionHold;
+          poseYaw = -sign * 0.16 * actionHold;
+          elbowX = -0.36 * actionHold;
+          elbowZ = -sign * 0.62 * actionHold;
+        } else if (idleAction === 'yawn' && chosenSide) {
+          poseLift = sign * 1.12 * actionHold;
+          elbowX = -0.70 * actionHold;
+          elbowZ = -sign * 0.32 * actionHold;
+        } else if (idleAction === 'thumbsUp' && chosenSide) {
+          poseLift = sign * 1.60 * actionHold;
+          poseYaw = sign * 0.14 * actionHold;
+          elbowX = -0.22 * actionHold;
+          handX = -0.25 * actionHold;
+        } else if (idleAction === 'handsUp') {
+          poseLift = sign * 1.85 * actionHold;
+          poseYaw = -sign * 0.20 * actionHold;
+          elbowX = -0.48 * actionHold;
+          elbowZ = sign * 0.20 * actionHold;
+        } else if (idleAction === 'clap') {
+          poseLift = sign * 0.93 * actionHold;
+          poseYaw = sign * 0.32 * actionHold;
+          elbowX = -0.82 * actionHold;
+          elbowZ = -sign * 0.35 * actionHold;
+        } else if (idleAction === 'fingerWag' && chosenSide) {
+          poseLift = sign * 1.22 * actionHold;
+          poseYaw = sign * 0.18 * actionHold;
+          elbowX = -0.84 * actionHold;
+          elbowZ = -sign * 0.28 * actionHold;
+          handX = -0.30 * actionHold;
+        } else if (idleAction === 'salute' && chosenSide) {
+          poseLift = sign * 1.78 * actionHold;
+          poseYaw = -sign * 0.16 * actionHold;
+          elbowX = -0.78 * actionHold;
+          elbowZ = -sign * 0.42 * actionHold;
+        } else if (idleAction === 'coyPose' && chosenSide) {
+          poseLift = sign * 1.30 * actionHold;
+          poseYaw = sign * 0.12 * actionHold;
+          elbowX = -1.02 * actionHold;
+          elbowZ = -sign * 0.28 * actionHold;
+          handZ = sign * 0.16 * actionHold;
+        } else if (idleAction === 'laugh' && chosenSide) {
+          poseLift = sign * 1.05 * actionHold;
+          poseYaw = sign * 0.08 * actionHold;
+          elbowX = -0.92 * actionHold;
+          elbowZ = -sign * 0.35 * actionHold;
+        } else if (idleAction === 'nervous') {
+          poseLift = sign * 0.82 * actionHold;
+          poseYaw = sign * 0.08 * actionHold;
+          elbowX = -0.72 * actionHold;
+          elbowZ = -sign * 0.32 * actionHold;
+        }
+        const lift = sign * (talkForSide + idleForSide) + poseLift;
+        if (upper && baseUpper) {
+          upper.rotation.z = baseUpper.rotation.z + lift;
+          upper.rotation.y = baseUpper.rotation.y + (talkForSide * 0.28 + idleForSide * 0.18) * (side === 'right' ? 1 : -1) + poseYaw;
+        }
+        if (forearm && baseForearm) {
+          const wave = wavingSide === side ? Math.sin((now - idleActionStarted) / 1000 * 11) * 0.26 * actionPulse : 0;
+          const fingerWag = idleAction === 'fingerWag' && chosenSide
+            ? Math.sin((now - idleActionStarted) / 1000 * 13) * 0.22 * actionPulse : 0;
+          const clap = idleAction === 'clap'
+            ? Math.sin((now - idleActionStarted) / 1000 * 19) * 0.15 * actionPulse : 0;
+          const talk = speechGesture?.side === side ? Math.sin((now - speechGesture.started) / 1000 * 8) * speakingLift * 0.32 : 0;
+          forearm.rotation.x = baseForearm.rotation.x + elbowX;
+          forearm.rotation.z = baseForearm.rotation.z + wave + fingerWag + clap + talk + elbowZ;
+        }
+        if (hand && baseHand) {
+          const wave = wavingSide === side ? Math.sin((now - idleActionStarted) / 1000 * 11) * 0.18 * actionPulse : 0;
+          const fingerWag = idleAction === 'fingerWag' && chosenSide
+            ? Math.sin((now - idleActionStarted) / 1000 * 13) * 0.24 * actionPulse : 0;
+          const clap = idleAction === 'clap'
+            ? Math.sin((now - idleActionStarted) / 1000 * 19) * 0.11 * actionPulse : 0;
+          hand.rotation.x = baseHand.rotation.x + handX;
+          hand.rotation.z = baseHand.rotation.z + wave + fingerWag + clap + handZ;
+        }
+      }
+    }
+
+    // Resolve against this VRM's real blendshapes, then mix them into distinct moods.
+    const expressionManager = vrm.expressionManager;
+    const findExpression = (names) => names.find((name) => expressionManager.getExpression(name)) || null;
+    const expressionKeys = {
+      joy: findExpression(['happy', 'joy']),
+      fun: findExpression(['fun']),
+      sorrow: findExpression(['sad', 'sorrow']),
+      anger: findExpression(['angry']),
+      surprise: findExpression(['surprised', 'Surprised']),
+    };
+    const moodProfiles = {
+      neutral: {}, happy: { joy: 0.48, fun: 0.12 }, excited: { joy: 0.48, fun: 0.24, surprise: 0.12 },
+      laugh: { joy: 0.38, fun: 0.25 }, sad: { sorrow: 0.48 }, angry: { anger: 0.52 },
+      annoyed: { anger: 0.34, fun: 0.10 }, surprised: { surprise: 0.58 }, shocked: { surprise: 0.72 },
+      relaxed: { fun: 0.20, joy: 0.14 }, smug: { fun: 0.34, anger: 0.12 },
+      teasing: { fun: 0.38, joy: 0.16 }, embarrassed: { joy: 0.18, sorrow: 0.16 },
+      confused: { surprise: 0.18, sorrow: 0.12 }, curious: { fun: 0.18, surprise: 0.12 },
+      bored: { sorrow: 0.10, anger: 0.12 }, sleepy: { sorrow: 0.12 },
+      determined: { anger: 0.22 }, pout: { sorrow: 0.28, anger: 0.12 }, nervous: { surprise: 0.12, sorrow: 0.16 },
+    };
+    const moodTargets = Object.fromEntries(Object.entries(moodProfiles).map(([mood, profile]) => {
+      const targets = {};
+      for (const [key, weight] of Object.entries(profile)) {
+        const name = expressionKeys[key];
+        if (name) targets[name] = Math.min(0.78, (targets[name] || 0) + weight);
+      }
+      return [mood, targets];
+    }));
+    const moodNames = [...new Set(Object.values(moodTargets).flatMap((targets) => Object.keys(targets)))];
+    const moodWeights = Object.fromEntries(moodNames.map((name) => [name, 0]));
+    let targetMood = 'neutral';
+    function setMood(mood) {
+      targetMood = moodTargets[mood] ? mood : 'neutral';
+      document.querySelectorAll('[data-mood]').forEach((button) => {
+        button.classList.toggle('active', button.dataset.mood === targetMood);
+      });
+    }
+
+    // Full-body clips live beside this page in client/animations. The manifest lets
+    // the user add clips locally without editing the animation player each time.
+    const vrmaEntries = new Map();
+    let vrmaMixer = null;
+    let vrmaPlayback = null;
+    let pendingVrmaId = null;
+    let vrmaAnimationApi = null;
+    let vrmaLoadPromise = null;
+    let nextAutoVrmaAt = performance.now() + activityWait(38000 + Math.random() * 18000);
+    function fadeOutVrma(seconds = 0.38) {
+      if (!vrmaPlayback || vrmaPlayback.fading) return;
+      vrmaPlayback.fading = true;
+      vrmaPlayback.fadeEndsAt = performance.now() + seconds * 1000;
+      vrmaPlayback.action.fadeOut(seconds);
+    }
+    async function loadVrmaLibrary() {
+      if (vrmaLoadPromise) return vrmaLoadPromise;
+      vrmaLoadPromise = (async () => {
+        const response = await fetch('/animations/manifest.json', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`animation manifest returned ${response.status}`);
+        const manifest = await response.json();
+        const api = await import('@pixiv/three-vrm-animation');
+        vrmaAnimationApi = api;
+        loader.register((parser) => new api.VRMAnimationLoaderPlugin(parser));
+        if (vrm.lookAt && !vrm.scene.getObjectByName('lookAtQuaternionProxy')) {
+          const proxy = new api.VRMLookAtQuaternionProxy(vrm.lookAt);
+          proxy.name = 'lookAtQuaternionProxy';
+          vrm.scene.add(proxy);
+        }
+        vrmaMixer = new THREE.AnimationMixer(vrm.scene);
+        vrmaMixer.addEventListener('finished', (event) => {
+          if (vrmaPlayback?.action === event.action) fadeOutVrma();
+        });
+        for (const item of Array.isArray(manifest.animations) ? manifest.animations : []) {
+          if (!/^[a-z0-9_-]{1,48}$/i.test(item.id || '')
+              || !/^[a-z0-9_.-]{1,96}\.vrma$/i.test(item.file || '')
+              || (item.faceFile && !/^[a-z0-9_.-]{1,96}\.json$/i.test(item.faceFile))) continue;
+          const autoWeight = Number.isFinite(item.autoWeight) ? THREE.MathUtils.clamp(item.autoWeight, 0.1, 8) : 1;
+          vrmaEntries.set(item.id, { ...item, autoWeight, clip: null, loading: null, faceData: null, faceLoading: null });
+        }
+        console.info(`[Niko] ${vrmaEntries.size} local VRMA animations available.`);
+        return vrmaEntries.size > 0;
+      })().catch((error) => {
+        console.warn('[Niko] Local VRMA animations are unavailable; using her built-in motions.', error);
+        return false;
+      });
+      return vrmaLoadPromise;
+    }
+    async function loadVrmaClip(entry) {
+      if (entry.clip) return entry.clip;
+      if (entry.loading) return entry.loading;
+      entry.loading = loader.loadAsync(`/animations/${encodeUNikomponent(entry.file)}`)
+        .then((gltf) => {
+          const vrma = gltf.userData.vrmAnimations?.[0];
+          if (!vrma) throw new Error(`${entry.file} has no VRM animation`);
+          entry.clip = vrmaAnimationApi.createVRMAnimationClip(vrma, vrm);
+          return entry.clip;
+        })
+        .finally(() => { entry.loading = null; });
+      return entry.loading;
+    }
+    async function loadVrmaFace(entry) {
+      if (!entry.faceFile || entry.faceData) return;
+      if (entry.faceLoading) return entry.faceLoading;
+      entry.faceLoading = fetch(`/animations/${encodeUNikomponent(entry.faceFile)}`, { cache: 'no-store' })
+        .then((response) => {
+          if (!response.ok) throw new Error(`face animation returned ${response.status}`);
+          return response.json();
+        })
+        .then((data) => {
+          if (!Array.isArray(data.expressions)) throw new Error('face animation has no expression tracks');
+          entry.faceData = data;
+        })
+        .catch((error) => {
+          console.warn(`[Niko] Could not load ${entry.faceFile}; playing the body motion only.`, error);
+        })
+        .finally(() => { entry.faceLoading = null; });
+      return entry.faceLoading;
+    }
+    function startLoadedVrma(entry, clip, automatic = false) {
+      if (vrmaPlayback) {
+        pendingVrmaId = entry.id;
+        fadeOutVrma(0.22);
+        return;
+      }
+      const action = vrmaMixer.clipAction(clip);
+      action.reset();
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.fadeIn(0.24).play();
+      vrmaPlayback = { id: entry.id, action, fading: false, fadeEndsAt: 0, automatic, faceData: entry.faceData };
+      idleAction = null;
+      roaming = false;
+      returningFromWalk = false;
+      walkBlend = 0;
+      if (vrm.lookAt) vrm.lookAt.target = null;
+      if (!browserSpeaking && !mediaSpeaking) setMood(moodTargets[entry.mood] ? entry.mood : 'neutral');
+    }
+    async function playVrma(id, automatic = false) {
+      if (!await loadVrmaLibrary()) return false;
+      const entry = vrmaEntries.get(id);
+      if (!entry || (automatic && (browserSpeaking || mediaSpeaking || sittingMode || roaming || idleAction))) return false;
+      try {
+        const clip = await loadVrmaClip(entry);
+        await loadVrmaFace(entry);
+        if (automatic && (browserSpeaking || mediaSpeaking || sittingMode || roaming || idleAction || vrmaPlayback)) return false;
+        startLoadedVrma(entry, clip, automatic);
+        return true;
+      } catch (error) {
+        console.warn(`[Niko] Could not load ${entry.label || entry.file}.`, error);
+        return false;
+      }
+    }
+    function scheduleIdleVrma(now) {
+      if (!idleAnimationsEnabled || now < nextAutoVrmaAt || vrmaPlayback || browserSpeaking || mediaSpeaking
+          || sittingMode || roaming || idleAction) return;
+      const choices = [...vrmaEntries.values()].filter((entry) => entry.auto);
+      if (!choices.length) {
+        nextAutoVrmaAt = now + activityWait(12000);
+        return;
+      }
+      const totalWeight = choices.reduce((sum, entry) => sum + entry.autoWeight, 0);
+      let selectedWeight = Math.random() * totalWeight;
+      const chosen = choices.find((entry) => (selectedWeight -= entry.autoWeight) < 0) || choices[choices.length - 1];
+      nextAutoVrmaAt = now + activityWait(42000 + Math.random() * 30000);
+      nextIdleActionAt = now + activityWait(9000 + Math.random() * 4000);
+      nextRoamAt = now + activityWait(desktopMode ? 18000 + Math.random() * 12000 : 9000 + Math.random() * 7000);
+      void playVrma(chosen.id, true);
+    }
+    function updateVrmaPlayback(delta, now) {
+      if (!vrmaMixer) return;
+      if (vrmaPlayback?.automatic && (browserSpeaking || mediaSpeaking)) fadeOutVrma(0.22);
+      vrmaMixer.update(delta);
+      if (!vrmaPlayback?.fading || now < vrmaPlayback.fadeEndsAt) return;
+      vrmaPlayback.action.stop();
+      vrmaPlayback = null;
+      if (vrm.lookAt) vrm.lookAt.target = gazeTarget;
+      if (!browserSpeaking && !mediaSpeaking) setMood('neutral');
+      nextIdleActionAt = now + activityWait(3000 + Math.random() * 3000);
+      nextRoamAt = now + activityWait(desktopMode ? 18000 + Math.random() * 18000 : 8000 + Math.random() * 10000);
+      nextAutoVrmaAt = now + activityWait(42000 + Math.random() * 30000);
+      const pending = pendingVrmaId;
+      pendingVrmaId = null;
+      if (pending) void playVrma(pending);
+    }
+    const vrmaLibraryReady = loadVrmaLibrary();
+
+    if (window.nikoDesktop) {
+      window.nikoDesktop.onSitChange((enabled) => {
+        sittingMode = enabled;
+        roaming = false;
+        returningFromWalk = false;
+        walkBlend = 0;
+        nextRoamAt = enabled ? Number.POSITIVE_INFINITY : performance.now() + activityWait(18000 + Math.random() * 15000);
+        nextTurnAt = performance.now() + activityWait(12000 + Math.random() * 12000);
+        setMood(enabled ? 'happy' : 'neutral');
+        if (enabled) startIdleAction(performance.now(), 'claspHands');
+      });
+    }
+    document.querySelectorAll('[data-resize-avatar]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        window.nikoDesktop?.resizeAvatar(button.dataset.resizeAvatar);
+      });
+    });
+    document.querySelectorAll('[data-mood]').forEach((button) => {
+      button.addEventListener('click', () => setMood(button.dataset.mood));
+    });
+    const actionMoods = {
+      surprise: 'surprised', handsUp: 'shocked', foldedArms: 'annoyed', facepalm: 'annoyed',
+      thinking: 'curious', shrug: 'confused', doubleShrug: 'confused', cheer: 'excited', clap: 'excited',
+      bow: 'happy', curtsy: 'happy', handOnHeart: 'happy', headShake: 'annoyed', eyeRoll: 'annoyed',
+      yawn: 'sleepy', boredSlouch: 'bored', thumbsUp: 'happy', sassyLook: 'smug', sideEye: 'smug',
+      lookAway: 'teasing', wink: 'teasing', fingerWag: 'teasing', dismissiveWave: 'smug',
+      turnLeft: 'curious', turnRight: 'curious', turnAround: 'curious',
+      laugh: 'laugh', leanIn: 'curious', coyPose: 'embarrassed', nervous: 'nervous', salute: 'smug',
+    };
+    const ambientMoods = ['smug', 'curious', 'bored', 'relaxed', 'teasing', 'sleepy', 'pout'];
+    let ambientMood = 'neutral';
+    let nextAmbientMoodAt = performance.now() + 5000 + Math.random() * 5000;
+    let ambientMoodUntil = 0;
+    function updateMood(delta) {
+      const now = performance.now();
+      const speaking = browserSpeaking || mediaSpeaking;
+      if (!speaking && targetMood === 'neutral' && !idleAction) {
+        if (ambientMood !== 'neutral' && now >= ambientMoodUntil) {
+          ambientMood = 'neutral';
+          nextAmbientMoodAt = now + 3500 + Math.random() * 5000;
+        } else if (ambientMood === 'neutral' && now >= nextAmbientMoodAt) {
+          ambientMood = ambientMoods[Math.floor(Math.random() * ambientMoods.length)];
+          ambientMoodUntil = now + 2200 + Math.random() * 2200;
+        }
+      }
+      const mood = targetMood !== 'neutral' ? targetMood : (actionMoods[idleAction] || ambientMood);
+      const targets = moodTargets[mood] || moodTargets.neutral;
+      const expressionScale = speaking ? 0.78 : 1;
+      for (const name of moodNames) {
+        const target = (targets[name] || 0) * expressionScale;
+        moodWeights[name] += (target - moodWeights[name]) * Math.min(1, delta * 6);
+        expressionManager.setValue(name, moodWeights[name]);
+      }
+    }
+    const blinkWhole = findExpression(['blink', 'Blink']);
+    const blinkLeft = findExpression(['blinkLeft', 'blink_left', 'Blink_L']);
+    const blinkRight = findExpression(['blinkRight', 'blink_right', 'Blink_R']);
+    let nextBlinkAt = performance.now() + 1800 + Math.random() * 2400;
+    let blinkStartedAt = -1;
+    const naturalBlinkWeights = Object.create(null);
+    function updateBlink(now) {
+      if (now >= nextBlinkAt) {
+        blinkStartedAt = now;
+        nextBlinkAt = now + 2200 + Math.random() * 3000;
+      }
+      const progress = blinkStartedAt < 0 ? -1 : (now - blinkStartedAt) / 170;
+      const blinkAmount = progress < 0 || progress > 1 ? 0 : Math.sin(progress * Math.PI);
+      let winkAmount = 0;
+      if (idleAction === 'wink') {
+        const actionProgress = (now - idleActionStarted) / idleActionDuration;
+        const winkProgress = (actionProgress - 0.30) / 0.20;
+        if (winkProgress >= 0 && winkProgress <= 1) winkAmount = Math.sin(winkProgress * Math.PI);
+      }
+      const winkName = idleActionSide < 0 ? blinkLeft : blinkRight;
+      const hasSplitBlink = Boolean(blinkLeft || blinkRight);
+      naturalBlinkWeights[blinkWhole] = 0;
+      naturalBlinkWeights[blinkLeft] = 0;
+      naturalBlinkWeights[blinkRight] = 0;
+      if (blinkWhole) {
+        const wholeBlink = winkAmount && winkName ? 0 : blinkAmount;
+        naturalBlinkWeights[blinkWhole] = Math.max(wholeBlink, !hasSplitBlink ? winkAmount : 0);
+        expressionManager.setValue(blinkWhole, naturalBlinkWeights[blinkWhole]);
+      }
+      const splitBlink = blinkWhole ? 0 : blinkAmount;
+      if (blinkLeft) {
+        naturalBlinkWeights[blinkLeft] = Math.max(splitBlink, winkName === blinkLeft ? winkAmount : 0);
+        expressionManager.setValue(blinkLeft, naturalBlinkWeights[blinkLeft]);
+      }
+      if (blinkRight) {
+        naturalBlinkWeights[blinkRight] = Math.max(splitBlink, winkName === blinkRight ? winkAmount : 0);
+        expressionManager.setValue(blinkRight, naturalBlinkWeights[blinkRight]);
+      }
+    }
+    function sampleFaceKeys(keys, time) {
+      if (!Array.isArray(keys) || keys.length === 0) return 0;
+      if (time <= keys[0][0]) return keys[0][1];
+      const last = keys[keys.length - 1];
+      if (time >= last[0]) return last[1];
+      let low = 0;
+      let high = keys.length - 1;
+      while (low + 1 < high) {
+        const mid = (low + high) >> 1;
+        if (keys[mid][0] <= time) low = mid;
+        else high = mid;
+      }
+      const left = keys[low];
+      const right = keys[high];
+      const amount = (time - left[0]) / Math.max(0.0001, right[0] - left[0]);
+      return THREE.MathUtils.lerp(left[1], right[1], amount);
+    }
+    function updateVrmaFaceExpressions() {
+      const faceData = vrmaPlayback?.faceData;
+      if (!faceData) return;
+      const weight = THREE.MathUtils.clamp(vrmaPlayback.action.getEffectiveWeight(), 0, 1);
+      const time = Math.max(0, vrmaPlayback.action.time);
+      for (const track of faceData.expressions) {
+        if (!expressionManager.getExpression(track.name)) continue;
+        const value = THREE.MathUtils.clamp(sampleFaceKeys(track.keys, time) * weight, 0, 1);
+        const base = naturalBlinkWeights[track.name] ?? moodWeights[track.name] ?? 0;
+        expressionManager.setValue(track.name, Math.max(base, value));
+      }
+    }
+
+    if (desktopMode) {
+      const tapRaycaster = new THREE.Raycaster();
+      const tapPointer = new THREE.Vector2();
+      let nextTapAt = 0;
+      let avatarDrag = null;
+      function pointerToAvatar(event) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        tapPointer.set(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -((event.clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        tapRaycaster.setFromCamera(tapPointer, camera);
+        return tapRaycaster.intersectObject(vrm.scene, true)[0];
+      }
+      renderer.domElement.addEventListener('pointerdown', (event) => {
+        if (!document.documentElement.classList.contains('interactive') || event.button !== 0) return;
+        const hit = pointerToAvatar(event);
+        if (!hit || !avatarHeight) return;
+        const heightRatio = THREE.MathUtils.clamp(
+          (hit.point.y - avatarRoot.position.y - avatarBounds.min.y) / avatarHeight, 0, 1,
+        );
+        avatarDrag = {
+          pointerId: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          startX: avatarRoot.position.x,
+          startY: avatarRoot.position.y,
+          zone: heightRatio > 0.72 ? 'head' : heightRatio > 0.38 ? 'body' : 'lower',
+          moved: false,
+        };
+        renderer.domElement.style.cursor = 'grabbing';
+        try { renderer.domElement.setPointerCapture(event.pointerId); } catch { /* pointer may already be captured */ }
+        event.preventDefault();
+      });
+      renderer.domElement.addEventListener('pointermove', (event) => {
+        if (!avatarDrag || avatarDrag.pointerId !== event.pointerId) return;
+        const dx = event.clientX - avatarDrag.x;
+        const dy = event.clientY - avatarDrag.y;
+        if (!avatarDrag.moved && Math.hypot(dx, dy) > 4) {
+          avatarDrag.moved = true;
+          setMood('happy');
+          if (window.nikoDesktop) window.nikoDesktop.setSitting(true);
+        }
+        if (!avatarDrag.moved) return;
+        const unitsPerPixel = desktopViewHeight / innerHeight;
+        const clamped = clampDesktopAvatarPosition(
+          avatarDrag.startX + dx * unitsPerPixel,
+          avatarDrag.startY - dy * unitsPerPixel,
+        );
+        avatarRoot.position.set(clamped.x, clamped.y, 0);
+      });
+      const finishAvatarDrag = (event) => {
+        if (!avatarDrag || avatarDrag.pointerId !== event.pointerId) return;
+        const finished = avatarDrag;
+        avatarDrag = null;
+        renderer.domElement.style.cursor = 'grab';
+        try { renderer.domElement.releasePointerCapture(event.pointerId); } catch { /* capture may already be released */ }
+        if (finished.moved) {
+          try {
+            localStorage.setItem('niko-desktop-avatar-position-v2', JSON.stringify({
+              x: avatarRoot.position.x,
+              y: avatarRoot.position.y,
+            }));
+          } catch { /* the position still lasts until Niko closes */ }
+          return;
+        }
+        const now = performance.now();
+        if (now < nextTapAt) return;
+        const zone = finished.zone;
+        setMood(zone === 'body' ? 'surprised' : 'happy');
+        startIdleAction(now, zone === 'head' ? 'nod' : zone === 'body' ? 'surprise' : 'wave');
+        nextTapAt = now + 1800;
+        fetch('/interaction', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ zone, client: avatarClient }),
+        }).catch(() => {});
+      };
+      renderer.domElement.addEventListener('pointerup', finishAvatarDrag);
+      renderer.domElement.addEventListener('pointercancel', finishAvatarDrag);
+      renderer.domElement.style.cursor = 'grab';
+    }
+
+    // ── Lip sync: audio energy and changing vowel shapes for Fish and browser voices ──
+    const voice = document.getElementById('voice');
+    const audioCtx = new AudioContext();
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    audioCtx.createMediaElementSource(voice).connect(analyser);
+    analyser.connect(audioCtx.destination);
+    const samples = new Float32Array(analyser.fftSize);
+    const spectrum = new Uint8Array(analyser.frequencyBinCount);
+
+    function voiceMetrics() {
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const s of samples) sum += s * s;
+      analyser.getByteFrequencyData(spectrum);
+      const binWidth = audioCtx.sampleRate / analyser.fftSize;
+      const band = (lowHz, highHz) => {
+        const first = Math.max(0, Math.floor(lowHz / binWidth));
+        const last = Math.min(spectrum.length, Math.ceil(highHz / binWidth));
+        let energy = 0;
+        for (let i = first; i < last; i++) energy += spectrum[i];
+        return energy / Math.max(1, last - first) / 255;
+      };
+      return {
+        level: Math.sqrt(sum / samples.length),
+        low: band(150, 900),
+        mid: band(900, 2600),
+        high: band(2600, 5200),
+      };
+    }
+
+    const visemeNames = ['aa', 'ih', 'ee', 'oh', 'ou'].filter((name) => expressionManager.getExpression(name));
+    const visemeWeights = Object.fromEntries(visemeNames.map((name) => [name, 0]));
+    let browserVisemePattern = [];
+    let browserVisemeStarted = 0;
+    function letterViseme(letter) {
+      if (letter === 'a') return { aa: 0.82, oh: 0.08 };
+      if (letter === 'e') return { ee: 0.72, ih: 0.18 };
+      if (letter === 'i' || letter === 'y') return { ih: 0.74, ee: 0.16 };
+      if (letter === 'o') return { oh: 0.72, ou: 0.14 };
+      if (letter === 'u') return { ou: 0.72, oh: 0.14 };
+      if ('bmp'.includes(letter)) return {};
+      if ('fv'.includes(letter)) return { ih: 0.12 };
+      return { aa: 0.22 };
+    }
+    function scheduleBrowserVisemes(text, rate = 1) {
+      const safeRate = Math.max(0.7, rate || 1);
+      const tokens = text.toLowerCase().match(/[a-z]+(?:'[a-z]+)?|[,.!?;:]/g) || [];
+      const pattern = [];
+      let cursor = 0;
+      for (const token of tokens) {
+        if (/^[,.!?;:]$/.test(token)) {
+          cursor += /[.!?]/.test(token) ? 0.19 / safeRate : 0.10 / safeRate;
+          continue;
+        }
+        let letters = [...token.replace(/[^a-z]/g, '')];
+        if (letters.length > 2 && letters.at(-1) === 'e' && !token.endsWith('le')) letters = letters.slice(0, -1);
+        for (const letter of letters) {
+          const vowel = 'aeiouy'.includes(letter);
+          const duration = (vowel ? 0.09 : 0.055) / safeRate;
+          pattern.push({ start: cursor, end: cursor + duration, shape: letterViseme(letter) });
+          cursor += duration;
+        }
+        cursor += 0.055 / safeRate;
+      }
+      browserVisemePattern = pattern;
+      browserVisemeStarted = performance.now();
+    }
+    function browserVisemesAt(now) {
+      const elapsed = (now - browserVisemeStarted) / 1000;
+      const segment = browserVisemePattern.find((part) => elapsed >= part.start && elapsed < part.end);
+      return segment?.shape || {};
+    }
+    function audioVisemes(metrics, opening) {
+      if (opening <= 0.035) return {};
+      const total = metrics.low + metrics.mid + metrics.high + 0.0001;
+      const low = metrics.low / total;
+      const mid = metrics.mid / total;
+      const high = metrics.high / total;
+      const scores = [
+        ['aa', low * 0.55 + mid * 0.45],
+        ['ih', mid * 0.68 + high * 0.32],
+        ['ee', mid * 0.35 + high * 0.65],
+        ['oh', low * 0.62 + mid * 0.38],
+        ['ou', low * 0.82 + high * 0.18],
+      ].filter(([name]) => visemeWeights[name] !== undefined).sort((a, b) => b[1] - a[1]);
+      if (!scores.length) return { aa: opening };
+      const result = { [scores[0][0]]: opening * 0.76 };
+      if (scores[1]) result[scores[1][0]] = opening * 0.24;
+      return result;
+    }
+    function updateVisemes(targets, delta) {
+      for (const name of visemeNames) {
+        const target = targets[name] || 0;
+        const speed = target > visemeWeights[name] ? 18 : 28;
+        visemeWeights[name] += (target - visemeWeights[name]) * (1 - Math.exp(-delta * speed));
+        expressionManager.setValue(name, visemeWeights[name]);
+      }
+    }
+
+    // ── Ask Python for her next line, tell it when she is done ──
+    let mediaSpeaking = false;
+    let speechPose = null;
+    let voiceStopGeneration = null;
+    voice.onplay = () => { mediaSpeaking = true; };
+    voice.onended = voice.onerror = () => {
+      mediaSpeaking = false;
+      setMood('neutral');
+      fetch(`/done?client=${avatarClient}`, { method: 'POST' });
+    };
+    function stopCurrentVoice() {
+      try { voice.pause(); voice.currentTime = 0; voice.removeAttribute('src'); voice.load(); } catch { /* no media clip is active */ }
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+      mediaSpeaking = false;
+      browserSpeaking = false;
+      speechPose = null;
+      browserVisemePattern = [];
+      setMood('neutral');
+      fetch(`/done?client=${avatarClient}`, { method: 'POST' }).catch(() => {});
+    }
+    let browserSpeaking = false;
+    function speakWithBrowser({ text, pitch = 1.26, rate = 1.02, voice_contains = 'Zira' }) {
+      if (!('speechSynthesis' in window)) {
+        setMood('neutral');
+        fetch(`/done?client=${avatarClient}`, { method: 'POST' });
+        return;
+      }
+      const line = new SpeechSynthesisUtterance(text);
+      line.lang = 'en-US';
+      line.pitch = pitch;
+      line.rate = rate;
+      const voices = speechSynthesis.getVoices();
+      const english = voices.filter((voice) => /^en([_-]|$)/i.test(voice.lang));
+      const localEnglish = english.filter((voice) => voice.localService);
+      const choices = localEnglish.length ? localEnglish : english;
+      const preferred = choices.find((voice) => voice.name.toLowerCase().includes(voice_contains.toLowerCase()))
+        || choices.find((voice) => /zira|aria|jenny|samantha|ava|victoria|susan|female/i.test(voice.name))
+        || choices.find((voice) => voice.default)
+        || choices[0];
+      if (preferred) line.voice = preferred;
+      line.onstart = () => {
+        browserSpeaking = true;
+        scheduleBrowserVisemes(text, rate);
+      };
+      line.onboundary = (event) => {
+        const word = text.slice(event.charIndex || 0).match(/^[A-Za-z']+/)?.[0];
+        if (word) scheduleBrowserVisemes(word, rate);
+      };
+      line.onend = line.onerror = () => {
+        browserSpeaking = false;
+        browserVisemePattern = [];
+        setMood('neutral');
+        fetch(`/done?client=${avatarClient}`, { method: 'POST' });
+      };
+      speechSynthesis.speak(line);
+    }
+
+    let checkingForVoice = false;
+    async function checkForVoice() {
+      if (checkingForVoice) return;
+      checkingForVoice = true;
+      try {
+        const payload = await (await fetch(`/next?client=${avatarClient}`, { cache: 'no-store' })).json();
+        let stoppedThisPoll = false;
+        if (Number.isInteger(payload.voiceStopGeneration)) {
+          if (voiceStopGeneration !== null && payload.voiceStopGeneration !== voiceStopGeneration) {
+            stopCurrentVoice();
+            stoppedThisPoll = true;
+          }
+          voiceStopGeneration = payload.voiceStopGeneration;
+        }
+        if (stoppedThisPoll) return;
+        if (Number.isInteger(payload.avatarVersion) && payload.avatarVersion !== avatarVersion) {
+          location.reload();
+          return;
+        }
+        if (idleActionSet.has(payload.pose)) startIdleAction(performance.now(), payload.pose);
+        else if (payload.pose) void playVrma(payload.pose);
+        else if (idleActionSet.has(payload.gesture)) startIdleAction(performance.now(), payload.gesture);
+        else if (payload.gesture) void playVrma(payload.gesture);
+        speechPose = idleActionSet.has(payload.speechPose) ? payload.speechPose : null;
+        if (payload.text) {
+          setMood(payload.emotion || 'neutral');
+          speakWithBrowser(payload);
+        } else if (payload.audio) {
+          setMood(payload.emotion || 'neutral');
+          voice.src = payload.audio;
+          voice.play().catch((error) => {
+            console.warn('Niko could not play the queued voice clip:', error);
+            mediaSpeaking = false;
+            fetch(`/done?client=${avatarClient}`, { method: 'POST' });
+          });
+        }
+      } catch (error) {
+        console.warn('Niko could not play the queued voice clip:', error);
+        mediaSpeaking = false;
+        fetch(`/done?client=${avatarClient}`, { method: 'POST' });
+      } finally {
+        checkingForVoice = false;
+      }
+    }
+
+    // Browsers require a click; the desktop shell enables autoplay for its local companion window.
+    const start = document.getElementById('start');
+    let voicePollingStarted = false;
+    function startMotionPolling() {
+      if (voicePollingStarted) return;
+      voicePollingStarted = true;
+      setInterval(checkForVoice, 250);
+    }
+    function startVoicePolling() {
+      audioCtx.resume().catch(() => {});
+      if ('speechSynthesis' in window) speechSynthesis.getVoices();
+      fetch(`/voice-ready?client=${avatarClient}`, { method: 'POST' }).catch(() => {});
+      startMotionPolling();
+    }
+    if (desktopMode) {
+      start.remove();
+      startVoicePolling();
+    } else {
+      start.textContent = 'Click once to hear Niko';
+      start.onclick = () => {
+        start.remove();
+        startVoicePolling();
+      };
+      startMotionPolling();
+    }
+
+    // ── Every frame ──
+    const clock = new THREE.Clock();
+    let recentPeak = 0.02;
+    renderer.setAnimationLoop(() => {
+      const delta = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+      const metrics = voiceMetrics();
+      recentPeak = Math.max(metrics.level, recentPeak * Math.exp(-delta * 2.2), 0.018);
+      let mouthTargets = {};
+      if (mediaSpeaking) {
+        const gate = 0.009;
+        const upper = Math.max(recentPeak * 0.78, gate + 0.006);
+        const speechEnergy = THREE.MathUtils.clamp((metrics.level - gate) / (upper - gate), 0, 1);
+        const opening = Math.pow(speechEnergy, 0.9) * 0.58;
+        mouthTargets = audioVisemes(metrics, opening);
+      } else if (browserSpeaking) {
+        mouthTargets = Object.fromEntries(Object.entries(browserVisemesAt(performance.now()))
+          .map(([name, weight]) => [name, weight * 0.64]));
+      }
+      const now = performance.now();
+      const vrmaOwnsBody = Boolean(vrmaPlayback);
+      if (vrmaOwnsBody) {
+        updateVrmaPlayback(delta, now);
+      } else {
+        scheduleIdleVrma(now);
+        updateWalk(delta, elapsed);
+        updateBodyMotion(delta, elapsed);
+        updateSitPose(delta);
+      }
+      updateVisemes(mouthTargets, delta);
+      gazeTarget.position.lerp(
+        new THREE.Vector3((gazeX - 0.5) * 2.8, (0.5 - gazeY) * 1.8, -2.2),
+        1 - Math.exp(-delta * 5)
+      );
+      updateMood(delta);
+      updateBlink(performance.now());
+      updateVrmaFaceExpressions();
+      if (vrm.lookAt && !vrmaPlayback) {
+        if (roaming || turnActionSet.has(idleAction)) {
+          bodyLookPoint.set(0, avatarBounds.min.y + avatarHeight * 0.86, 2.2);
+          bodyGazeTarget.position.copy(avatarRoot.localToWorld(bodyLookPoint));
+          vrm.lookAt.target = bodyGazeTarget;
+        } else {
+          vrm.lookAt.target = gazeTarget;
+        }
+      }
+      vrm.update(delta);
+      controls.update();  // runs the glide
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+
+〇dance.vmd
+　ダンスデータ
+
+〇face.vmd
+　表情、両目ボーンのデータ
+
+〇camera.vmd
+　カメラデータ
+
+
+
+使用動画
+(https://youtu.be/z3QevkT0vWA)
+(https://youtube.com/shorts/2_yhYCAKeOQ)
+
+
+音合わせは、公式音源使用時“1130F”に合わせてください
+(https://www.youtube.com/watch?v=kbNdx0yqbZE)
+
+
+
+----------------------------------
+
+
+
+データの二次配布/販売を禁じます。
+本データの使用により挟制した損害・被害・不利益などに対し、配布者は責任を持ちません。
+
+Secondary distribution/sale of data is prohibited.
+The distributor is not responsible for any damage, harm, or disadvantage caused by the use of this data.
+
+
+
+----------------------------------
+
+
+Song-DECO*27
+Model-Sakamata Chloe © 2016 COVER Corp.
+Tool-MikuMikuDance/MikuMikuEffect
+Dance-tencha.3d
+TikTok-https://www.tiktok.com/@tencha.3d
+YT-https://www.youtube.com/@tencha.3d
+X-@tencha_3d

@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Niko Chat</title>
+  <link rel="stylesheet" href="/features.css?v=20261128-10">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      display: flex; flex-direction: column; padding: 12px; gap: 9px;
+      background: #211a2a; color: #fff1f8; font: 13px/1.4 system-ui, sans-serif;
+    }
+    header { display: flex; align-items: center; gap: 9px; }
+    h1 { flex: 1; margin: 0; color: #ffe1ee; font-size: 15px; }
+    #status { color: rgba(255,255,255,.62); font-size: 11px; }
+    #log {
+      flex: 1; min-height: 0; overflow-y: auto; padding: 8px;
+      border: 1px solid rgba(255,255,255,.12); border-radius: 13px; background: rgba(0,0,0,.19);
+      scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.32) transparent;
+    }
+    .message { margin: 0 0 8px; padding: 8px 10px; border-radius: 11px; overflow-wrap: anywhere; }
+    .user { margin-left: 28px; background: rgba(217,104,152,.29); }
+    .assistant { background: rgba(255,255,255,.08); }
+    .pending { color: rgba(255,255,255,.62); font-style: italic; }
+    .message-text { white-space: pre-wrap; }
+    .code .message-text { font: 11px/1.45 ui-monospace, Consolas, monospace; }
+    button, input { font: inherit; }
+    button {
+      min-height: 34px; border: 1px solid rgba(255,255,255,.18); border-radius: 9px;
+      padding: 6px 10px; color: #fff; background: rgba(255,255,255,.10); cursor: pointer;
+    }
+    button:hover { background: #d96898; }
+    button:disabled, input:disabled { opacity: .55; cursor: wait; }
+    .copy { min-height: 27px; margin-top: 5px; padding: 3px 8px; font-size: 11px; }
+    form { display: flex; gap: 7px; }
+    input {
+      flex: 1; min-width: 0; padding: 8px 10px; color: #fff; background: rgba(0,0,0,.25);
+      border: 1px solid rgba(255,255,255,.22); border-radius: 9px; outline: none;
+    }
+    input:focus { border-color: #ef9fc2; box-shadow: 0 0 0 2px rgba(217,104,152,.18); }
+    #screen-controls { display: flex; gap: 6px; min-width: 0; }
+    #screen-window {
+      flex: 1; min-width: 0; padding: 6px 8px; color: #fff; background: #30263a;
+      border: 1px solid rgba(255,255,255,.22); border-radius: 9px; font: inherit;
+    }
+    #screen-window:focus { outline: 1px solid #ef9fc2; }
+    #watch[aria-pressed="true"] { background: #a83d70; }
+    #notification-brief { white-space: nowrap; }
+    #screen-question-controls { display: flex; gap: 6px; min-width: 0; }
+    #screen-question { flex: 1; min-width: 0; }
+    #stop-speaking { border-color: rgba(255,145,183,.5); color: #ffd9e7; }
+    #mic { min-width: 68px; padding: 6px 9px; white-space: nowrap; }
+    #mic[aria-pressed="true"] { border-color: #ff91b7; background: #a83d70; box-shadow: 0 0 12px rgba(255,110,165,.30); }
+    #files { align-self: flex-start; }
+    footer { color: rgba(255,255,255,.57); font-size: 10px; }
+  </style>
+</head>
+<body data-client="desktop">
+  <header>
+    <h1>Chat with Niko</h1>
+    <button id="feature-open" type="button" title="Apps, wake word, chat search, scenes, study, memory, and more">Extras</button>
+    <span id="status">English</span>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <input id="message" maxlength="1000" autocomplete="off" placeholder="Type in English…" aria-label="Message for Niko">
+    <button id="mic" type="button" aria-label="Talk to Niko" aria-pressed="false" title="Click to record; click again to stop and send">🎙 Talk</button>
+    <button id="stop-speaking" type="button" title="Stop Niko's current voice or speech">Stop voice</button>
+    <button id="send" type="submit">Send</button>
+  </form>
+  <div id="screen-controls">
+    <select id="screen-window" aria-label="Choose an app window">
+      <option value="">Choose a window…</option>
+    </select>
+    <button id="refresh-windows" type="button" title="Refresh open windows" aria-label="Refresh open windows">↻</button>
+    <button id="watch" type="button" aria-pressed="false">Watch</button>
+    <button id="notification-brief" type="button" disabled title="Summarize text Niko has recently seen in the watched window">Brief alerts</button>
+  </div>
+  <div id="screen-question-controls">
+    <input id="screen-question" maxlength="600" autocomplete="off" placeholder="Ask about text or an error in the watched window…" aria-label="Question about the watched window" disabled>
+    <button id="ask-screen" type="button" disabled>Ask about window</button>
+  </div>
+  <button id="files" type="button">Open code folder</button>
+  <footer>Choose an app or browser window, then press Watch. Ask about its visible text or errors below. Capture, OCR, and AI run on this PC; screenshots and recognized text aren't saved or sent to an online AI. Stop watching to end capture. Use Stop voice or say “Niko, stop” while she speaks.</footer>
+  <script>
+    const log = document.getElementById('log');
+    const form = document.getElementById('form');
+    const input = document.getElementById('message');
+    const send = document.getElementById('send');
+    const mic = document.getElementById('mic');
+    const stopSpeakingButton = document.getElementById('stop-speaking');
+    const screenQuestion = document.getElementById('screen-question');
+    const askScreen = document.getElementById('ask-screen');
+    const files = document.getElementById('files');
+    const status = document.getElementById('status');
+    const screenWindow = document.getElementById('screen-window');
+    const refreshWindows = document.getElementById('refresh-windows');
+    const watch = document.getElementById('watch');
+    const notificationBrief = document.getElementById('notification-brief');
+    let pending = null;
+    let watchEnabled = false;
+    let watchTransition = false;
+    let captureSourceId = null;
+    let captureGeneration = -1;
+    let captureStream = null;
+    let captureVideo = null;
+    let captureCanvas = null;
+    let captureTimer = null;
+    let captureBusy = false;
+    let captureRun = 0;
+    let unreadableFrames = 0;
+    let lastScreenText = '';
+    let lastScreenCommentAt = 0;
+    let recorder = null;
+    let recordingStream = null;
+    let recordingTimer = null;
+
+    function applyScreenWatch(enabled, title = '') {
+      watchEnabled = Boolean(enabled);
+      watch.textContent = watchEnabled ? 'Stop watching' : 'Watch';
+      watch.setAttribute('aria-pressed', String(watchEnabled));
+      notificationBrief.disabled = !watchEnabled || !lastScreenText;
+      screenQuestion.disabled = !watchEnabled || !lastScreenText;
+      askScreen.disabled = !watchEnabled || !lastScreenText;
+      screenWindow.disabled = refreshWindows.disabled = watchEnabled;
+      if (watchEnabled && title) status.textContent = `Watching ${title}`;
+      else if (!watchEnabled) status.textContent = 'English';
+    }
+
+    async function refreshWindowList() {
+      refreshWindows.disabled = true;
+      try {
+        const windows = await window.nikoDesktop.listScreenWindows();
+        const previous = screenWindow.value;
+        screenWindow.replaceChildren(new Option('Choose a window…', ''));
+        for (const item of windows || []) {
+          const option = new Option(item.title, item.id);
+          option.dataset.sourceId = item.id;
+          option.dataset.title = item.title;
+          screenWindow.add(option);
+        }
+        if ([...screenWindow.options].some((option) => option.value === previous)) screenWindow.value = previous;
+        if (!screenWindow.options.length || screenWindow.options.length === 1) {
+          screenWindow.options[0].textContent = 'No readable windows found';
+        }
+      } catch {
+        screenWindow.replaceChildren(new Option('Could not list app windows', ''));
+      } finally {
+        refreshWindows.disabled = watchEnabled;
+      }
+    }
+
+    async function syncScreenWatch() {
+      if (watchTransition) return;
+      try {
+        const response = await fetch('/screen-watch');
+        if (!response.ok) return;
+        const result = await response.json();
+        if (!result.enabled && watchEnabled) {
+          await stopLocalCapture();
+          addMessage('Niko: Screen watch stopped.');
+        }
+        if (result.enabled && !captureStream) {
+          await stopScreenWatch(true);
+          addMessage('Niko: Window capture was interrupted, so Watch is off. Choose the window and start again.');
+          return;
+        }
+        applyScreenWatch(result.enabled, result.title || 'selected app');
+        if (result.enabled) {
+          captureSourceId = result.sourceId;
+          captureGeneration = result.generation;
+        }
+      } catch { /* the main chat poll shows the reconnecting state */ }
+    }
+
+    async function stopLocalCapture() {
+      captureRun++;
+      if (captureTimer) clearInterval(captureTimer);
+      captureTimer = null;
+      const sourceId = captureSourceId;
+      captureSourceId = null;
+      captureGeneration = -1;
+      if (captureStream) captureStream.getTracks().forEach((track) => track.stop());
+      captureStream = null;
+      if (captureVideo) {
+        captureVideo.srcObject = null;
+        captureVideo.remove();
+      }
+      captureVideo = null;
+      captureCanvas = null;
+      captureBusy = false;
+      if (sourceId && window.nikoDesktop?.disarmScreenCapture) {
+        try { await window.nikoDesktop.disarmScreenCapture(sourceId); } catch { /* closing capture is best-effort */ }
+      }
+    }
+
+    async function stopScreenWatch(sendToServer = true) {
+      watchEnabled = false;
+      await stopLocalCapture();
+      if (sendToServer) {
+        try {
+          await fetch('/screen-watch', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: false }),
+          });
+        } catch { /* the capture has already stopped locally */ }
+      }
+      lastScreenText = '';
+      notificationBrief.disabled = true;
+      screenQuestion.disabled = true;
+      askScreen.disabled = true;
+      applyScreenWatch(false);
+    }
+
+    async function sendScreenCommentText(text, sourceId, generation, briefOnly = false) {
+      const response = await fetch('/screen-observation', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceId, generation, text, briefOnly }),
+      });
+      if (response.status === 409) return;
+      if (!response.ok) throw new Error('Niko could not receive the selected window text');
+    }
+
+    async function readSelectedWindow() {
+      if (!watchEnabled || captureBusy || !captureVideo || !captureCanvas || !captureSourceId) return;
+      if (captureVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+      const run = captureRun;
+      const sourceId = captureSourceId;
+      const generation = captureGeneration;
+      captureBusy = true;
+      try {
+        const width = captureVideo.videoWidth;
+        const height = captureVideo.videoHeight;
+        if (!width || !height) return;
+        const scale = Math.min(1, 1920 / width, 1200 / height);
+        captureCanvas.width = Math.max(1, Math.round(width * scale));
+        captureCanvas.height = Math.max(1, Math.round(height * scale));
+        captureCanvas.getContext('2d', { alpha: false }).drawImage(captureVideo, 0, 0, captureCanvas.width, captureCanvas.height);
+        const image = captureCanvas.toDataURL('image/jpeg', 0.78);
+        status.textContent = `Reading ${screenWindow.selectedOptions[0]?.dataset.title || 'window'}…`;
+        const rawText = await window.nikoDesktop.readScreenImage(sourceId, image);
+        if (!watchEnabled || run !== captureRun || sourceId !== captureSourceId || generation !== captureGeneration) return;
+        const text = String(rawText || '').replace(/\s+/g, ' ').trim().slice(0, 3000);
+        if (text.length < 48) {
+          unreadableFrames++;
+          if (unreadableFrames >= 4) {
+            await stopScreenWatch(true);
+            addMessage('Niko: I still can’t make out the text in that window, so I stopped watching. Try maximizing it or choosing a different window.');
+          }
+          return;
+        }
+        unreadableFrames = 0;
+        if (text === lastScreenText) return;
+        lastScreenText = text;
+        notificationBrief.disabled = false;
+        screenQuestion.disabled = false;
+        askScreen.disabled = false;
+        await sendScreenCommentText(text, sourceId, generation, true);
+        const now = Date.now();
+        if (now - lastScreenCommentAt < 45000) return;
+        lastScreenCommentAt = now;
+        await sendScreenCommentText(text, sourceId, generation);
+      } catch (error) {
+        if (watchEnabled) {
+          await stopScreenWatch(true);
+          const detail = String(error?.message || '').replace(/\s+/g, ' ').slice(0, 140);
+          addMessage(`Niko: I couldn't read that window, so I stopped watching.${detail ? ` ${detail}` : ''}`);
+        }
+      } finally {
+        captureBusy = false;
+        if (watchEnabled) status.textContent = `Watching ${screenWindow.selectedOptions[0]?.dataset.title || 'selected window'}`;
+      }
+    }
+
+    async function startLocalCapture(sourceId) {
+      const run = ++captureRun;
+      const armed = await window.nikoDesktop.armScreenCapture(sourceId);
+      if (!armed) throw new Error('The selected window is no longer available.');
+      if (run !== captureRun || !watchEnabled || sourceId !== captureSourceId) {
+        await window.nikoDesktop.disarmScreenCapture(sourceId);
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          mandatory: {
+            chromeMediaSource: 'desktop',
+            chromeMediaSourceId: sourceId,
+            maxWidth: 1920,
+            maxHeight: 1200,
+            maxFrameRate: 1,
+          },
+        },
+      });
+      if (run !== captureRun || !watchEnabled || sourceId !== captureSourceId) {
+        stream.getTracks().forEach((track) => track.stop());
+        await window.nikoDesktop.disarmScreenCapture(sourceId);
+        return;
+      }
+      captureStream = stream;
+      captureVideo = document.createElement('video');
+      captureVideo.muted = true;
+      captureVideo.playsInline = true;
+      captureVideo.style.display = 'none';
+      document.body.appendChild(captureVideo);
+      captureVideo.srcObject = stream;
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Window capture did not start.')), 10000);
+        captureVideo.onloadedmetadata = () => { clearTimeout(timeout); resolve(); };
+        if (captureVideo.readyState >= HTMLMediaElement.HAVE_METADATA) { clearTimeout(timeout); resolve(); }
+      });
+      await captureVideo.play();
+      captureCanvas = document.createElement('canvas');
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (watchEnabled) {
+          void stopScreenWatch(true);
+          addMessage('Niko: That window closed, so I stopped watching.');
+        }
+      }, { once: true });
+      captureTimer = setInterval(readSelectedWindow, 15000);
+      setTimeout(readSelectedWindow, 500);
+    }
+
+    refreshWindows.addEventListener('click', refreshWindowList);
+    notificationBrief.addEventListener('click', async () => {
+      notificationBrief.disabled = true;
+      try {
+        const response = await fetch('/notification-brief', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ client: document.body.dataset.client || 'desktop' }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not summarize visible alerts.');
+        status.textContent = 'Summarizing recent visible alerts…';
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        notificationBrief.disabled = !watchEnabled || !lastScreenText;
+      }
+    });
+    async function stopNikoVoice() {
+      try {
+        await fetch('/stop-speaking?client=desktop', { method: 'POST' });
+        status.textContent = 'Niko stopped speaking.';
+      } catch { status.textContent = 'Could not stop Niko’s voice.'; }
+    }
+    stopSpeakingButton.addEventListener('click', () => void stopNikoVoice());
+    async function askAboutWindow() {
+      const question = screenQuestion.value.trim();
+      if (question.length < 2) { status.textContent = 'Type a question about the watched window first.'; return; }
+      askScreen.disabled = true;
+      addMessage(`You: ${question}`, 'user');
+      try {
+        const response = await fetch('/screen-question', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question, client: 'desktop' }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not ask about that window.');
+        screenQuestion.value = '';
+        status.textContent = 'Niko is looking at the latest text from that window…';
+      } catch (error) {
+        status.textContent = error.message;
+      } finally { askScreen.disabled = !watchEnabled || !lastScreenText; }
+    }
+    askScreen.addEventListener('click', () => void askAboutWindow());
+    screenQuestion.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); void askAboutWindow(); }
+    });
+    watch.addEventListener('click', async () => {
+      watch.disabled = true;
+      watchTransition = true;
+      try {
+        if (watchEnabled) {
+          await stopScreenWatch(true);
+          addMessage('Niko: Screen watch is off. I’ve stopped looking.');
+        } else {
+          const option = screenWindow.selectedOptions[0];
+          if (!option?.dataset.sourceId) {
+            addMessage('Choose an app window first, then press Watch.');
+            return;
+          }
+          const title = option.dataset.title || option.textContent;
+          const sourceId = option.dataset.sourceId;
+          const response = await fetch('/screen-watch', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: true, sourceId, title }),
+          });
+          if (!response.ok) throw new Error('screen watch unavailable');
+          const result = await response.json();
+          watchEnabled = true;
+          captureSourceId = sourceId;
+          captureGeneration = result.generation;
+          unreadableFrames = 0;
+          lastScreenText = '';
+          lastScreenCommentAt = 0;
+          applyScreenWatch(true, title);
+          addMessage(`Niko: Fine, I’ll watch ${title}. I can only read that window, and I’m not saving its contents.`);
+          await startLocalCapture(sourceId);
+        }
+      } catch (error) {
+        const wasWatching = watchEnabled;
+        await stopScreenWatch(true);
+        const detail = String(error?.message || '').replace(/\s+/g, ' ').slice(0, 140);
+        const cause = detail ? ` ${detail}` : '';
+        const needsSetup = /cannot find module|module not found/i.test(detail);
+        addMessage(wasWatching
+          ? `Niko: I couldn't capture that window, so I turned Watch off.${cause}${needsSetup ? ' Run Setup Niko Desktop.bat once.' : ''}`
+          : `I couldn't start window capture.${cause}${needsSetup ? ' Run Setup Niko Desktop.bat once.' : ''}`);
+      } finally {
+        watchTransition = false;
+        watch.disabled = false;
+      }
+    });
+
+    function addMessage(text, kind = '') {
+      const item = document.createElement('div');
+      item.className = `message ${kind}`.trim();
+      const body = document.createElement('div');
+      body.className = 'message-text';
+      body.textContent = text;
+      item.appendChild(body);
+      if (kind === 'assistant' && text.includes('```')) {
+        item.classList.add('code');
+        const copy = document.createElement('button');
+        copy.className = 'copy';
+        copy.textContent = 'Copy code';
+        copy.addEventListener('click', async () => {
+          const blocks = [...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1]);
+          try {
+            await navigator.clipboard.writeText(blocks.join('\n\n'));
+            copy.textContent = 'Copied!';
+            setTimeout(() => { copy.textContent = 'Copy code'; }, 1200);
+          } catch { copy.textContent = 'Copy unavailable'; }
+        });
+        item.appendChild(copy);
+      }
+      log.appendChild(item);
+      while (log.children.length > 30) log.firstElementChild.remove();
+      log.scrollTop = log.scrollHeight;
+      return item;
+    }
+
+    async function startVoiceRecording() {
+      if (pending || recorder) return;
+      fetch('/stop-speaking?client=desktop', { method: 'POST' }).catch(() => {});
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+        addMessage('Niko: This browser does not support microphone recording. Try the desktop chat or a recent browser.');
+        return;
+      }
+      try {
+        recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const activeRecorder = new MediaRecorder(recordingStream);
+        const chunks = [];
+        recorder = activeRecorder;
+        activeRecorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+        activeRecorder.onstop = async () => {
+          clearTimeout(recordingTimer);
+          recordingTimer = null;
+          recordingStream?.getTracks().forEach((track) => track.stop());
+          recordingStream = null;
+          recorder = null;
+          mic.textContent = '🎙 Talk';
+          mic.setAttribute('aria-pressed', 'false');
+          mic.setAttribute('aria-label', 'Talk to Niko');
+          mic.title = 'Click to record; click again to stop and send';
+          const audio = new Blob(chunks, { type: activeRecorder.mimeType || 'audio/webm' });
+          if (!audio.size) {
+            input.disabled = send.disabled = files.disabled = false;
+            status.textContent = 'English';
+            return;
+          }
+          addMessage('You: (voice message)', 'user');
+          input.disabled = send.disabled = files.disabled = mic.disabled = true;
+          pending = addMessage('Transcribing locally… first use may take a little longer.', 'pending');
+          status.textContent = 'Transcribing locally…';
+          try {
+            const response = await fetch('/transcribe?client=desktop', {
+              method: 'POST', headers: { 'Content-Type': audio.type || 'audio/webm' }, body: audio,
+            });
+            if (!response.ok) throw new Error((await response.json()).error || 'Microphone upload failed');
+          } catch (error) {
+            pending?.remove(); pending = null;
+            input.disabled = send.disabled = files.disabled = mic.disabled = false;
+            status.textContent = 'English';
+            addMessage(`Niko: I couldn't send that recording. ${String(error?.message || '').slice(0, 120)}`);
+          }
+        };
+        activeRecorder.start();
+        input.disabled = send.disabled = files.disabled = true;
+        mic.textContent = '■ Stop';
+        mic.setAttribute('aria-label', 'Stop recording and send');
+        mic.setAttribute('aria-pressed', 'true');
+        mic.title = 'Click to stop and send';
+        status.textContent = 'Recording… click ■ to send';
+        recordingTimer = setTimeout(() => {
+          if (recorder === activeRecorder && activeRecorder.state === 'recording') activeRecorder.stop();
+        }, 30000);
+      } catch {
+        recordingStream?.getTracks().forEach((track) => track.stop());
+        recordingStream = null;
+        recorder = null;
+        addMessage('Niko: I could not open the microphone. Allow microphone access in Windows and try again.');
+      }
+    }
+
+    mic.addEventListener('click', () => {
+      if (recorder?.state === 'recording') recorder.stop();
+      else void startVoiceRecording();
+    });
+    function toggleVoiceFromHotkey(event) {
+      if (!event.ctrlKey || !event.altKey || !event.shiftKey || event.code !== 'KeyV') return;
+      event.preventDefault();
+      if (!mic.disabled) mic.click();
+    }
+    if (window.nikoDesktop) window.nikoDesktop.onTalkShortcut(() => { if (!mic.disabled) mic.click(); });
+    else window.addEventListener('keydown', toggleVoiceFromHotkey);
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text || pending) return;
+      addMessage(`You: ${text}`, 'user');
+      input.value = '';
+      input.disabled = send.disabled = files.disabled = mic.disabled = true;
+      pending = addMessage('Niko is thinking…', 'pending');
+      try {
+        const response = await fetch('/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, client: 'desktop' }),
+        });
+        if (!response.ok) throw new Error('Niko is offline');
+      } catch {
+        pending.remove(); pending = null;
+        input.disabled = send.disabled = files.disabled = mic.disabled = false;
+        addMessage('I could not reach Niko. Restart her desktop app and try again.');
+      }
+    });
+
+    files.addEventListener('click', async () => {
+      files.disabled = true;
+      try {
+        const response = await fetch('/open-folder', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client: 'desktop' }),
+        });
+        if (!response.ok) throw new Error();
+      } catch {
+        files.disabled = false;
+        addMessage('I could not open the code folder.');
+      }
+    });
+
+    setInterval(async () => {
+      try {
+        const response = await fetch('/chat/reply?client=desktop');
+        const result = await response.json();
+        if (result.reset && pending) {
+          const body = pending.querySelector('.message-text');
+          if (body) body.textContent = '';
+          pending.dataset.streaming = '1';
+        }
+        if (result.delta) {
+          if (!pending) pending = addMessage('', 'assistant pending');
+          const body = pending.querySelector('.message-text');
+          if (body && pending.dataset.streaming !== '1') { body.textContent = ''; pending.dataset.streaming = '1'; }
+          if (body) body.textContent += result.delta;
+          log.scrollTop = log.scrollHeight;
+        }
+        if (!result.text) return;
+        pending?.remove(); pending = null;
+        input.disabled = send.disabled = files.disabled = mic.disabled = false;
+        addMessage(`Niko: ${result.text}`, 'assistant');
+        mic.title = 'Click to start talking';
+        status.textContent = 'English';
+      } catch { status.textContent = 'Reconnecting…'; }
+    }, 350);
+    refreshWindowList();
+    syncScreenWatch();
+    setInterval(syncScreenWatch, 2000);
+  </script>
+  <script src="/features.js?v=20261128-10"></script>
+</body>
+</html>

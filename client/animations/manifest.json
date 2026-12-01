@@ -1,0 +1,12 @@
+{
+  "animations": [
+    { "id": "show_full_body", "label": "Show full body", "file": "VRMA_01.vrma", "mood": "relaxed", "auto": true },
+    { "id": "greeting", "label": "Greeting", "file": "VRMA_02.vrma", "mood": "happy", "auto": true },
+    { "id": "peace_sign", "label": "Peace sign", "file": "VRMA_03.vrma", "mood": "teasing", "auto": true },
+    { "id": "shoot", "label": "Shoot", "file": "VRMA_04.vrma", "mood": "smug", "auto": true },
+    { "id": "spin", "label": "Spin", "file": "VRMA_05.vrma", "mood": "excited", "auto": true },
+    { "id": "model_pose", "label": "Model pose", "file": "VRMA_06.vrma", "mood": "smug", "auto": true },
+    { "id": "squat", "label": "Squat", "file": "VRMA_07.vrma", "mood": "curious", "auto": true },
+    { "id": "monitoring_dance", "label": "Monitoring dance", "file": "monitoring_dance.vrma", "mood": "excited", "auto": true, "autoWeight": 4, "faceFile": "monitoring_face.json" }
+  ]
+}

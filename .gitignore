@@ -1,0 +1,54 @@
+# Local credentials and machine-specific settings
+.env
+.env.*
+!.env.example
+
+# Private conversation data
+chat_history.json
+niko_memory.txt
+niko_preferences.json
+NikoWorkspace/
+
+# Local avatar, costume, animation, and voice assets
+character_files/*
+!character_files/README.md
+*.vrm
+*.vrma
+*.vmd
+*.xwear
+*.vroid
+*.wav
+client/audio/
+client/animations/monitoring_face.json
+client/animations/*
+!client/animations/manifest.json
+!client/animations/README.txt
+!client/animations/*LICENSE*.txt
+!client/animations/*TERMS*.txt
+!client/animations/monitoring_original/
+client/animations/monitoring_original/*
+!client/animations/monitoring_original/MOTION_TERMS.txt
+
+# Python environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Electron dependencies and generated files
+node_modules/
+desktop/.electron-cache/
+desktop/electron.log
+npm-debug.log*
+
+# Downloaded runtime and model weights
+llama_runtime/
+models/*.gguf
+models/*.partial
+*.partial
+
+# Logs and operating-system files
+*.log
+.DS_Store
+Thumbs.db
